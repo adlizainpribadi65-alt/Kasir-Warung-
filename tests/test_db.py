@@ -82,6 +82,40 @@ class TestKasirWarungDB(unittest.TestCase):
             self.assertEqual(closed["status"], "closed")
             self.assertEqual(closed["actual_cash"], 103000)
 
+    def test_full_reports_expenses_purchases_and_variance(self) -> None:
+        with db.get_connection(self.db_path) as conn:
+            products = db.list_products(conn)
+            indomie = next(p for p in products if "Indomie Goreng" in p["name"])
+
+            db.open_shift(conn, 50000, "Shift Pagi", cashier_name="Siti")
+            db.create_transaction(
+                conn,
+                {
+                    "items": [{"product_id": indomie["id"], "qty": 5, "sell_price": 3500}],
+                    "payment_method": "cash",
+                    "cash_received": 20000,
+                    "cashier_name": "Siti",
+                },
+            )
+            db.close_shift(conn, 66500, "Kurang 1000")
+
+            db.record_expense(conn, {"category": "Operasional", "description": "Plastik", "amount": 2000})
+            db.record_purchase(
+                conn,
+                {"product_id": indomie["id"], "supplier": "Agen Maju", "qty": 10, "unit_cost": 2700},
+            )
+
+            rep = db.get_period_report(conn, period="monthly")
+            self.assertEqual(rep["total_omzet"], 17500)
+            self.assertEqual(rep["gross_profit"], 4000)
+            self.assertEqual(rep["total_expenses"], 2000)
+            self.assertEqual(rep["net_profit"], 2000)
+            self.assertEqual(rep["total_purchases"], 27000)
+            self.assertTrue(len(rep["least_sellers"]) > 0)
+            self.assertEqual(rep["cashier_performance"][0]["cashier_name"], "Siti")
+            self.assertEqual(rep["cash_variances"][0]["variance"], -1000)
+            self.assertTrue(len(rep["stock_movements"]) >= 2)
+
 
 if __name__ == "__main__":
     unittest.main()

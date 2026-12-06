@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Warung Berkah POS</title>
-  <link rel="stylesheet" href="./styles.css?v=20261206d" />
+  <link rel="stylesheet" href="./styles.css?v=20261206e" />
 </head>
 
 <body>
@@ -28,6 +28,7 @@
       <button class="mode-tab active" data-mode="products">Produk</button>
       <button class="mode-tab" data-mode="barcode">Barcode</button>
       <button class="mode-tab" data-mode="manual">Custom/Manual</button>
+      <button class="theme-toggle-btn" id="btn-cashier-switch" title="Ganti Kasir Aktif">Kasir 1</button>
       <button class="theme-toggle-btn" id="btn-theme-toggle" title="Ganti Tema Terang / Gelap">Dark</button>
     </div>
   </header>
@@ -229,16 +230,32 @@
       </div>
     </section>
 
-    <!-- TAB 4: LAPORAN -->
+    <!-- TAB 4: LAPORAN LENGKAP -->
     <section id="tab-reports" class="tab-panel page-pad">
       <div class="panel-header">
         <div>
-          <h2>Laporan Harian &amp; Riwayat Transaksi</h2>
-          <p class="muted">Ringkasan omzet, estimasi laba kotor, dan rincian pembayaran.</p>
+          <h2>Pusat Laporan &amp; Pembukuan</h2>
+          <p class="muted" id="rep-period-label">Periode: Hari Ini</p>
         </div>
         <div class="panel-actions">
-          <input type="date" id="report-date" class="input-sm" />
-          <button class="btn btn-outline" id="btn-refresh-report">Muat Ulang</button>
+          <button class="btn btn-outline btn-sm" id="btn-add-expense">+ Pengeluaran</button>
+          <button class="btn btn-primary btn-sm" id="btn-add-purchase">+ Pembelian Barang</button>
+        </div>
+      </div>
+
+      <div class="report-filter-bar">
+        <div class="period-pills" id="report-period-pills">
+          <button class="period-pill active" data-period="daily">Harian</button>
+          <button class="period-pill" data-period="weekly">Mingguan</button>
+          <button class="period-pill" data-period="monthly">Bulanan</button>
+          <button class="period-pill" data-period="yearly">Tahunan</button>
+          <button class="period-pill" data-period="custom">Periode Tertentu</button>
+        </div>
+        <div class="date-range-inputs" id="custom-range-box">
+          <input type="date" id="report-start" class="input-sm" />
+          <span class="muted">s/d</span>
+          <input type="date" id="report-end" class="input-sm" />
+          <button class="btn btn-outline btn-sm" id="btn-refresh-report">Terapkan</button>
         </div>
       </div>
 
@@ -248,37 +265,150 @@
           <div class="kpi-value" id="rep-omzet">Rp 0</div>
           <div class="kpi-sub" id="rep-tx-count">0 transaksi</div>
         </div>
-        <div class="kpi-card highlight">
-          <div class="kpi-label">Estimasi Laba Kotor</div>
+        <div class="kpi-card">
+          <div class="kpi-label">Laba Kotor</div>
           <div class="kpi-value" id="rep-profit">Rp 0</div>
-          <div class="kpi-sub">Selisih jual &amp; modal</div>
+          <div class="kpi-sub">Penjualan - HPP - Diskon</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Total Pengeluaran</div>
+          <div class="kpi-value" id="rep-expenses">Rp 0</div>
+          <div class="kpi-sub">Kulakan: <span id="rep-purchases">Rp 0</span></div>
+        </div>
+        <div class="kpi-card highlight">
+          <div class="kpi-label">Keuntungan Bersih</div>
+          <div class="kpi-value" id="rep-net-profit">Rp 0</div>
+          <div class="kpi-sub">Laba Kotor - Pengeluaran</div>
         </div>
         <div class="kpi-card">
           <div class="kpi-label">Tunai / QRIS / Kasbon</div>
           <div class="kpi-value-sm" id="rep-methods">Rp 0 / Rp 0 / Rp 0</div>
           <div class="kpi-sub">Rincian metode bayar</div>
         </div>
-        <div class="kpi-card">
-          <div class="kpi-label">Produk Terlaris</div>
-          <ul class="best-seller-list" id="rep-best-sellers"></ul>
+      </div>
+
+      <div class="report-subtabs" id="report-subtabs">
+        <button class="subtab-btn active" data-subtab="overview">Ringkasan &amp; Produk</button>
+        <button class="subtab-btn" data-subtab="finance">Pengeluaran &amp; Pembelian</button>
+        <button class="subtab-btn" data-subtab="stock">Stok Masuk &amp; Keluar</button>
+        <button class="subtab-btn" data-subtab="cashier">Kasir &amp; Selisih Kas</button>
+      </div>
+
+      <!-- SUBTAB 1: RINGKASAN & PRODUK -->
+      <div class="subtab-panel active" id="subtab-overview">
+        <div class="two-col-grid">
+          <div class="table-card">
+            <h3 class="card-title">Produk Terlaris</h3>
+            <ul class="best-seller-list pad-list" id="rep-best-sellers"></ul>
+          </div>
+          <div class="table-card">
+            <h3 class="card-title">Produk Paling Tidak Laku</h3>
+            <ul class="best-seller-list pad-list" id="rep-least-sellers"></ul>
+          </div>
+        </div>
+        <div class="table-card" style="margin-top:0.85rem;">
+          <h3 class="card-title">Riwayat Transaksi</h3>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>No. Nota</th>
+                <th>Waktu</th>
+                <th>Kasir</th>
+                <th>Metode</th>
+                <th>Pelanggan</th>
+                <th class="num">Total</th>
+                <th class="actions">Nota</th>
+              </tr>
+            </thead>
+            <tbody id="transactions-tbody"></tbody>
+          </table>
         </div>
       </div>
 
-      <div class="table-card">
-        <h3 class="card-title">Riwayat Transaksi</h3>
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>No. Nota</th>
-              <th>Waktu</th>
-              <th>Metode</th>
-              <th>Pelanggan</th>
-              <th class="num">Total</th>
-              <th class="actions">Nota</th>
-            </tr>
-          </thead>
-          <tbody id="transactions-tbody"></tbody>
-        </table>
+      <!-- SUBTAB 2: PENGELUARAN & PEMBELIAN -->
+      <div class="subtab-panel" id="subtab-finance">
+        <div class="two-col-grid">
+          <div class="table-card">
+            <h3 class="card-title">Laporan Pengeluaran</h3>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tanggal</th>
+                  <th>Kategori</th>
+                  <th>Keterangan</th>
+                  <th class="num">Nominal</th>
+                </tr>
+              </thead>
+              <tbody id="expenses-tbody"></tbody>
+            </table>
+          </div>
+          <div class="table-card">
+            <h3 class="card-title">Laporan Pembelian Barang (Kulakan)</h3>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tanggal</th>
+                  <th>Barang &amp; Supplier</th>
+                  <th class="num">Qty</th>
+                  <th class="num">Total</th>
+                </tr>
+              </thead>
+              <tbody id="purchases-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- SUBTAB 3: STOK MASUK & KELUAR -->
+      <div class="subtab-panel" id="subtab-stock">
+        <div class="table-card">
+          <h3 class="card-title">Laporan Stok Masuk &amp; Keluar</h3>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>Produk</th>
+                <th>Jenis</th>
+                <th class="num">Jumlah</th>
+                <th>Catatan</th>
+              </tr>
+            </thead>
+            <tbody id="stock-movements-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- SUBTAB 4: KASIR & SELISIH KAS -->
+      <div class="subtab-panel" id="subtab-cashier">
+        <div class="two-col-grid">
+          <div class="table-card">
+            <h3 class="card-title">Performa Masing-Masing Kasir</h3>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nama Kasir</th>
+                  <th class="num">Transaksi</th>
+                  <th class="num">Total Omzet</th>
+                </tr>
+              </thead>
+              <tbody id="cashier-perf-tbody"></tbody>
+            </table>
+          </div>
+          <div class="table-card">
+            <h3 class="card-title">Laporan Selisih Kas (Shift Tutup)</h3>
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Tanggal &amp; Kasir</th>
+                  <th class="num">Seharusnya</th>
+                  <th class="num">Aktual</th>
+                  <th class="num">Selisih</th>
+                </tr>
+              </thead>
+              <tbody id="cash-variance-tbody"></tbody>
+            </table>
+          </div>
+        </div>
       </div>
     </section>
   </main>
@@ -534,10 +664,87 @@
     </div>
   </div>
 
+  <!-- MODAL CATAT PENGELUARAN -->
+  <div class="modal-backdrop hidden" id="modal-expense">
+    <div class="modal modal-sm">
+      <div class="modal-header blue-head">
+        <h3>Catat Pengeluaran</h3>
+        <button class="btn-close-white" data-close="modal-expense">&times;</button>
+      </div>
+      <form id="form-expense">
+        <div class="modal-body form-stack">
+          <div>
+            <label class="field-label">Kategori</label>
+            <select id="ef-category">
+              <option value="Operasional">Operasional (Listrik/Air/Plastik)</option>
+              <option value="Transportasi">Transportasi / Bensin</option>
+              <option value="Gaji">Gaji / Upah</option>
+              <option value="Lainnya">Lainnya</option>
+            </select>
+          </div>
+          <div>
+            <label class="field-label">Keterangan *</label>
+            <input type="text" id="ef-desc" required placeholder="Contoh: Beli kantong kresek &amp; token listrik" />
+          </div>
+          <div>
+            <label class="field-label">Nominal (Rp) *</label>
+            <input type="number" id="ef-amount" min="1" required />
+          </div>
+          <div>
+            <label class="field-label">Tanggal</label>
+            <input type="date" id="ef-date" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-expense">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Pengeluaran</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL CATAT PEMBELIAN BARANG -->
+  <div class="modal-backdrop hidden" id="modal-purchase">
+    <div class="modal modal-sm">
+      <div class="modal-header blue-head">
+        <h3>Catat Pembelian Barang (Kulakan)</h3>
+        <button class="btn-close-white" data-close="modal-purchase">&times;</button>
+      </div>
+      <form id="form-purchase">
+        <div class="modal-body form-stack">
+          <div>
+            <label class="field-label">Pilih Produk (Otomatis Tambah Stok)</label>
+            <select id="puf-product"></select>
+          </div>
+          <div>
+            <label class="field-label">Supplier / Toko Grosir</label>
+            <input type="text" id="puf-supplier" placeholder="Contoh: Agen Sembako Jaya" />
+          </div>
+          <div>
+            <label class="field-label">Jumlah Beli *</label>
+            <input type="number" id="puf-qty" step="0.1" min="0.1" required />
+          </div>
+          <div>
+            <label class="field-label">Harga Beli Satuan (Rp) *</label>
+            <input type="number" id="puf-cost" min="0" required />
+          </div>
+          <div>
+            <label class="field-label">Tanggal</label>
+            <input type="date" id="puf-date" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-purchase">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Pembelian</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <div class="toast-container no-print" id="toast-container"></div>
 
-  <script src="./local_db.js?v=20261206d"></script>
-  <script src="./app.js?v=20261206d"></script>
+  <script src="./local_db.js?v=20261206e"></script>
+  <script src="./app.js?v=20261206e"></script>
 </body>
 
 </html>

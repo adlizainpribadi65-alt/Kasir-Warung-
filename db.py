@@ -1,6 +1,6 @@
 from contextlib import contextmanager
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Iterator
 
@@ -21,6 +21,12 @@ def get_connection(db_path: Path = DB_PATH) -> Iterator[sqlite3.Connection]:
         raise
     finally:
         conn.close()
+
+
+def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    cols = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    if column not in cols:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 def init_db(db_path: Path = DB_PATH, seed: bool = True) -> None:
@@ -57,6 +63,7 @@ def init_db(db_path: Path = DB_PATH, seed: bool = True) -> None:
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 invoice_no TEXT NOT NULL UNIQUE,
                 customer_id INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+                cashier_name TEXT NOT NULL DEFAULT 'Kasir 1',
                 total_amount INTEGER NOT NULL,
                 discount INTEGER NOT NULL DEFAULT 0,
                 final_amount INTEGER NOT NULL,
@@ -100,6 +107,7 @@ def init_db(db_path: Path = DB_PATH, seed: bool = True) -> None:
 
             CREATE TABLE IF NOT EXISTS shifts (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                cashier_name TEXT NOT NULL DEFAULT 'Kasir 1',
                 opened_at TEXT NOT NULL,
                 closed_at TEXT,
                 opening_cash INTEGER NOT NULL DEFAULT 0,
@@ -108,8 +116,33 @@ def init_db(db_path: Path = DB_PATH, seed: bool = True) -> None:
                 note TEXT DEFAULT '',
                 status TEXT NOT NULL DEFAULT 'open'
             );
+
+            CREATE TABLE IF NOT EXISTS expenses (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                category TEXT NOT NULL DEFAULT 'Operasional',
+                description TEXT NOT NULL,
+                amount INTEGER NOT NULL,
+                expense_date TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS purchases (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                supplier TEXT DEFAULT '',
+                product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+                product_name TEXT NOT NULL,
+                qty REAL NOT NULL,
+                unit_cost INTEGER NOT NULL,
+                total_cost INTEGER NOT NULL,
+                purchase_date TEXT NOT NULL,
+                note TEXT DEFAULT '',
+                created_at TEXT NOT NULL
+            );
             """
         )
+
+        _ensure_column(conn, "transactions", "cashier_name", "TEXT NOT NULL DEFAULT 'Kasir 1'")
+        _ensure_column(conn, "shifts", "cashier_name", "TEXT NOT NULL DEFAULT 'Kasir 1'")
 
         if seed:
             count = conn.execute("SELECT COUNT(*) FROM categories").fetchone()[0]
@@ -250,9 +283,12 @@ def adjust_stock(
         raise ValueError("Produk tidak ditemukan")
     new_stock = max(0.0, float(row["stock"]) + float(delta))
     conn.execute("UPDATE products SET stock = ? WHERE id = ?", (new_stock, product_id))
+    mtype = movement_type
+    if mtype == "adjustment":
+        mtype = "in" if float(delta) >= 0 else "out"
     conn.execute(
         "INSERT INTO stock_movements (product_id, type, qty, note, created_at) VALUES (?, ?, ?, ?, ?)",
-        (product_id, movement_type, delta, note, now_iso()),
+        (product_id, mtype, delta, note, now_iso()),
     )
     updated = conn.execute(
         """
@@ -305,6 +341,66 @@ def list_debt_history(conn: sqlite3.Connection, customer_id: int) -> list[dict[s
     return [dict(r) for r in rows]
 
 
+def record_expense(conn: sqlite3.Connection, data: dict[str, Any]) -> dict[str, Any]:
+    amount = int(data.get("amount", 0))
+    if amount <= 0:
+        raise ValueError("Nominal pengeluaran harus lebih dari 0")
+    desc = str(data.get("description", "")).strip()
+    if not desc:
+        raise ValueError("Keterangan pengeluaran wajib diisi")
+    expense_date = str(data.get("expense_date") or datetime.now().strftime("%Y-%m-%d"))
+    cur = conn.execute(
+        "INSERT INTO expenses (category, description, amount, expense_date, created_at) VALUES (?, ?, ?, ?, ?)",
+        (str(data.get("category", "Operasional")).strip() or "Operasional", desc, amount, expense_date, now_iso()),
+    )
+    return dict(conn.execute("SELECT * FROM expenses WHERE id = ?", (cur.lastrowid,)).fetchone())
+
+
+def record_purchase(conn: sqlite3.Connection, data: dict[str, Any]) -> dict[str, Any]:
+    qty = float(data.get("qty", 0))
+    unit_cost = int(data.get("unit_cost", 0))
+    if qty <= 0 or unit_cost < 0:
+        raise ValueError("Jumlah dan harga beli harus valid")
+
+    product_id = data.get("product_id")
+    if product_id:
+        prod = conn.execute("SELECT * FROM products WHERE id = ?", (int(product_id),)).fetchone()
+        if not prod:
+            raise ValueError("Produk tidak ditemukan")
+        product_name = prod["name"]
+        conn.execute(
+            "UPDATE products SET stock = stock + ?, cost_price = ? WHERE id = ?",
+            (qty, unit_cost if unit_cost > 0 else prod["cost_price"], int(product_id)),
+        )
+        conn.execute(
+            "INSERT INTO stock_movements (product_id, type, qty, note, created_at) VALUES (?, 'in', ?, ?, ?)",
+            (int(product_id), qty, f"Kulakan: {data.get('supplier', '')}".strip(), now_iso()),
+        )
+    else:
+        product_name = str(data.get("product_name", "")).strip() or "Pembelian Barang"
+
+    total_cost = round(qty * unit_cost)
+    purchase_date = str(data.get("purchase_date") or datetime.now().strftime("%Y-%m-%d"))
+    cur = conn.execute(
+        """
+        INSERT INTO purchases (supplier, product_id, product_name, qty, unit_cost, total_cost, purchase_date, note, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (
+            str(data.get("supplier", "")).strip(),
+            int(product_id) if product_id else None,
+            product_name,
+            qty,
+            unit_cost,
+            total_cost,
+            purchase_date,
+            str(data.get("note", "")).strip(),
+            now_iso(),
+        ),
+    )
+    return dict(conn.execute("SELECT * FROM purchases WHERE id = ?", (cur.lastrowid,)).fetchone())
+
+
 def create_transaction(conn: sqlite3.Connection, payload: dict[str, Any]) -> dict[str, Any]:
     items = payload.get("items", [])
     if not items:
@@ -318,6 +414,7 @@ def create_transaction(conn: sqlite3.Connection, payload: dict[str, Any]) -> dic
     if payment_method == "debt" and not customer_id:
         raise ValueError("Pilih pelanggan untuk transaksi kasbon")
 
+    cashier_name = str(payload.get("cashier_name") or "Kasir 1").strip() or "Kasir 1"
     discount = max(0, int(payload.get("discount", 0)))
     total_amount = 0
     prepared_items = []
@@ -372,13 +469,14 @@ def create_transaction(conn: sqlite3.Connection, payload: dict[str, Any]) -> dic
     cur = conn.execute(
         """
         INSERT INTO transactions
-        (invoice_no, customer_id, total_amount, discount, final_amount, payment_method,
+        (invoice_no, customer_id, cashier_name, total_amount, discount, final_amount, payment_method,
          cash_received, change_amount, status, note, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, ?)
         """,
         (
             invoice_no,
             int(customer_id) if customer_id else None,
+            cashier_name,
             total_amount,
             discount,
             final_amount,
@@ -452,15 +550,31 @@ def get_transaction(conn: sqlite3.Connection, tx_id: int) -> dict[str, Any]:
     return result
 
 
-def list_transactions(conn: sqlite3.Connection, date_prefix: str | None = None) -> list[dict[str, Any]]:
-    if date_prefix:
+def list_transactions(
+    conn: sqlite3.Connection,
+    date_prefix: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+) -> list[dict[str, Any]]:
+    if start_date and end_date:
+        rows = conn.execute(
+            """
+            SELECT t.*, c.name AS customer_name
+            FROM transactions t
+            LEFT JOIN customers c ON t.customer_id = c.id
+            WHERE substr(t.created_at, 1, 10) BETWEEN ? AND ?
+            ORDER BY t.id DESC LIMIT 200
+            """,
+            (start_date, end_date),
+        ).fetchall()
+    elif date_prefix:
         rows = conn.execute(
             """
             SELECT t.*, c.name AS customer_name
             FROM transactions t
             LEFT JOIN customers c ON t.customer_id = c.id
             WHERE t.created_at LIKE ?
-            ORDER BY t.id DESC LIMIT 100
+            ORDER BY t.id DESC LIMIT 200
             """,
             (f"{date_prefix}%",),
         ).fetchall()
@@ -470,15 +584,38 @@ def list_transactions(conn: sqlite3.Connection, date_prefix: str | None = None) 
             SELECT t.*, c.name AS customer_name
             FROM transactions t
             LEFT JOIN customers c ON t.customer_id = c.id
-            ORDER BY t.id DESC LIMIT 100
+            ORDER BY t.id DESC LIMIT 200
             """
         ).fetchall()
     return [dict(r) for r in rows]
 
 
-def get_daily_report(conn: sqlite3.Connection, date_str: str | None = None) -> dict[str, Any]:
-    target_date = date_str or datetime.now().strftime("%Y-%m-%d")
-    like_pattern = f"{target_date}%"
+def _resolve_range(
+    period: str | None, start_date: str | None, end_date: str | None, date_str: str | None
+) -> tuple[str, str]:
+    today = datetime.now().date()
+    if start_date and end_date:
+        return start_date, end_date
+    if date_str and not period:
+        return date_str, date_str
+    p = (period or "daily").lower()
+    if p == "weekly":
+        return (today - timedelta(days=today.weekday())).isoformat(), today.isoformat()
+    if p == "monthly":
+        return today.replace(day=1).isoformat(), today.isoformat()
+    if p == "yearly":
+        return today.replace(month=1, day=1).isoformat(), today.isoformat()
+    return (date_str or today.isoformat()), (date_str or today.isoformat())
+
+
+def get_period_report(
+    conn: sqlite3.Connection,
+    period: str | None = None,
+    start_date: str | None = None,
+    end_date: str | None = None,
+    date_str: str | None = None,
+) -> dict[str, Any]:
+    s_date, e_date = _resolve_range(period, start_date, end_date, date_str)
 
     summary = conn.execute(
         """
@@ -487,61 +624,162 @@ def get_daily_report(conn: sqlite3.Connection, date_str: str | None = None) -> d
             COALESCE(SUM(final_amount), 0) AS total_omzet,
             COALESCE(SUM(CASE WHEN payment_method = 'cash' THEN final_amount ELSE 0 END), 0) AS total_cash,
             COALESCE(SUM(CASE WHEN payment_method = 'qris' THEN final_amount ELSE 0 END), 0) AS total_qris,
-            COALESCE(SUM(CASE WHEN payment_method = 'debt' THEN final_amount ELSE 0 END), 0) AS total_debt
+            COALESCE(SUM(CASE WHEN payment_method = 'debt' THEN final_amount ELSE 0 END), 0) AS total_debt,
+            COALESCE(SUM(discount), 0) AS total_discount
         FROM transactions
-        WHERE status = 'completed' AND created_at LIKE ?
+        WHERE status = 'completed' AND substr(created_at, 1, 10) BETWEEN ? AND ?
         """,
-        (like_pattern,),
+        (s_date, e_date),
     ).fetchone()
 
     profit_row = conn.execute(
         """
         SELECT
-            COALESCE(SUM(ti.subtotal - ROUND(ti.qty * ti.cost_price)), 0) AS gross_profit
+            COALESCE(SUM(ti.subtotal - ROUND(ti.qty * ti.cost_price)), 0) AS raw_profit
         FROM transaction_items ti
         JOIN transactions t ON ti.transaction_id = t.id
-        WHERE t.status = 'completed' AND t.created_at LIKE ?
+        WHERE t.status = 'completed' AND substr(t.created_at, 1, 10) BETWEEN ? AND ?
         """,
-        (like_pattern,),
+        (s_date, e_date),
     ).fetchone()
 
-    best_sellers = conn.execute(
-        """
-        SELECT ti.product_name, SUM(ti.qty) AS total_qty, SUM(ti.subtotal) AS total_sales
-        FROM transaction_items ti
-        JOIN transactions t ON ti.transaction_id = t.id
-        WHERE t.status = 'completed' AND t.created_at LIKE ?
-        GROUP BY ti.product_name
-        ORDER BY total_qty DESC
-        LIMIT 5
-        """,
-        (like_pattern,),
-    ).fetchall()
+    gross_profit = int(profit_row["raw_profit"]) - int(summary["total_discount"])
+
+    expenses_rows = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT * FROM expenses WHERE expense_date BETWEEN ? AND ? ORDER BY id DESC",
+            (s_date, e_date),
+        ).fetchall()
+    ]
+    total_expenses = sum(int(e["amount"]) for e in expenses_rows)
+    net_profit = gross_profit - total_expenses
+
+    purchases_rows = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT * FROM purchases WHERE purchase_date BETWEEN ? AND ? ORDER BY id DESC",
+            (s_date, e_date),
+        ).fetchall()
+    ]
+    total_purchases = sum(int(p["total_cost"]) for p in purchases_rows)
+
+    best_sellers = [
+        dict(r)
+        for r in conn.execute(
+            """
+            SELECT ti.product_name, SUM(ti.qty) AS total_qty, SUM(ti.subtotal) AS total_sales
+            FROM transaction_items ti
+            JOIN transactions t ON ti.transaction_id = t.id
+            WHERE t.status = 'completed' AND substr(t.created_at, 1, 10) BETWEEN ? AND ?
+            GROUP BY ti.product_name
+            ORDER BY total_qty DESC
+            LIMIT 5
+            """,
+            (s_date, e_date),
+        ).fetchall()
+    ]
+
+    least_sellers = [
+        dict(r)
+        for r in conn.execute(
+            """
+            SELECT p.name AS product_name, p.stock, p.unit,
+                   COALESCE(SUM(CASE WHEN t.id IS NOT NULL THEN ti.qty ELSE 0 END), 0) AS total_qty,
+                   COALESCE(SUM(CASE WHEN t.id IS NOT NULL THEN ti.subtotal ELSE 0 END), 0) AS total_sales
+            FROM products p
+            LEFT JOIN transaction_items ti ON ti.product_id = p.id
+            LEFT JOIN transactions t ON ti.transaction_id = t.id
+                AND t.status = 'completed'
+                AND substr(t.created_at, 1, 10) BETWEEN ? AND ?
+            WHERE p.is_active = 1
+            GROUP BY p.id
+            ORDER BY total_qty ASC, p.name ASC
+            LIMIT 5
+            """,
+            (s_date, e_date),
+        ).fetchall()
+    ]
+
+    cashier_performance = [
+        dict(r)
+        for r in conn.execute(
+            """
+            SELECT COALESCE(cashier_name, 'Kasir 1') AS cashier_name,
+                   COUNT(*) AS tx_count,
+                   COALESCE(SUM(final_amount), 0) AS total_omzet
+            FROM transactions
+            WHERE status = 'completed' AND substr(created_at, 1, 10) BETWEEN ? AND ?
+            GROUP BY COALESCE(cashier_name, 'Kasir 1')
+            ORDER BY total_omzet DESC
+            """,
+            (s_date, e_date),
+        ).fetchall()
+    ]
+
+    stock_movements = [
+        dict(r)
+        for r in conn.execute(
+            """
+            SELECT sm.*, p.name AS product_name, p.unit
+            FROM stock_movements sm
+            JOIN products p ON sm.product_id = p.id
+            WHERE substr(sm.created_at, 1, 10) BETWEEN ? AND ?
+            ORDER BY sm.id DESC LIMIT 100
+            """,
+            (s_date, e_date),
+        ).fetchall()
+    ]
+
+    cash_variances = [
+        {
+            **dict(r),
+            "variance": (int(r["actual_cash"]) - int(r["expected_cash"]))
+            if r["actual_cash"] is not None
+            else 0,
+        }
+        for r in conn.execute(
+            """
+            SELECT * FROM shifts
+            WHERE status = 'closed' AND substr(opened_at, 1, 10) BETWEEN ? AND ?
+            ORDER BY id DESC
+            """,
+            (s_date, e_date),
+        ).fetchall()
+    ]
 
     low_stock_count = conn.execute(
         "SELECT COUNT(*) FROM products WHERE is_active = 1 AND stock <= min_stock"
     ).fetchone()[0]
-
     total_receivable = conn.execute("SELECT COALESCE(SUM(total_debt), 0) FROM customers").fetchone()[0]
 
-    # Discount reduces gross profit
-    total_discount = conn.execute(
-        "SELECT COALESCE(SUM(discount), 0) FROM transactions WHERE status = 'completed' AND created_at LIKE ?",
-        (like_pattern,),
-    ).fetchone()[0]
-
     return {
-        "date": target_date,
+        "date": s_date,
+        "start_date": s_date,
+        "end_date": e_date,
         "tx_count": summary["tx_count"],
         "total_omzet": summary["total_omzet"],
-        "gross_profit": max(0, int(profit_row["gross_profit"]) - int(total_discount)),
+        "gross_profit": gross_profit,
+        "total_expenses": total_expenses,
+        "net_profit": net_profit,
+        "total_purchases": total_purchases,
         "total_cash": summary["total_cash"],
         "total_qris": summary["total_qris"],
         "total_debt": summary["total_debt"],
         "low_stock_count": low_stock_count,
         "total_receivable": total_receivable,
-        "best_sellers": [dict(r) for r in best_sellers],
+        "best_sellers": best_sellers,
+        "least_sellers": least_sellers,
+        "cashier_performance": cashier_performance,
+        "expenses": expenses_rows,
+        "purchases": purchases_rows,
+        "stock_movements": stock_movements,
+        "cash_variances": cash_variances,
     }
+
+
+def get_daily_report(conn: sqlite3.Connection, date_str: str | None = None) -> dict[str, Any]:
+    return get_period_report(conn, period="daily", date_str=date_str)
 
 
 def get_active_shift(conn: sqlite3.Connection) -> dict[str, Any] | None:
@@ -562,13 +800,15 @@ def get_active_shift(conn: sqlite3.Connection) -> dict[str, Any] | None:
     return shift
 
 
-def open_shift(conn: sqlite3.Connection, opening_cash: int, note: str = "") -> dict[str, Any]:
+def open_shift(
+    conn: sqlite3.Connection, opening_cash: int, note: str = "", cashier_name: str = "Kasir 1"
+) -> dict[str, Any]:
     active = get_active_shift(conn)
     if active:
         return active
     cur = conn.execute(
-        "INSERT INTO shifts (opened_at, opening_cash, expected_cash, note, status) VALUES (?, ?, ?, ?, 'open')",
-        (now_iso(), int(opening_cash), int(opening_cash), note),
+        "INSERT INTO shifts (cashier_name, opened_at, opening_cash, expected_cash, note, status) VALUES (?, ?, ?, ?, ?, 'open')",
+        (cashier_name.strip() or "Kasir 1", now_iso(), int(opening_cash), int(opening_cash), note),
     )
     return dict(conn.execute("SELECT * FROM shifts WHERE id = ?", (cur.lastrowid,)).fetchone())
 

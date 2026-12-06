@@ -7,6 +7,8 @@ const state = {
   paymentMethod: "cash",
   selectedCustomerId: null,
   activeShift: null,
+  activeCashier: localStorage.getItem("warung_cashier_name") || "Kasir 1",
+  reportPeriod: "daily",
   heldCarts: JSON.parse(localStorage.getItem("warung_held_carts") || "[]"),
 };
 
@@ -338,6 +340,7 @@ async function confirmPayment() {
         payment_method: method,
         cash_received: cashReceived,
         customer_id: method === "debt" ? Number(customerId) : null,
+        cashier_name: state.activeCashier,
       }),
     });
 
@@ -502,26 +505,40 @@ function renderCustomersTable() {
 
 /* ---------- REPORTS & SHIFT ---------- */
 async function loadReports() {
-  const dateInput = document.getElementById("report-date");
-  if (!dateInput.value) {
-    dateInput.value = new Date().toISOString().slice(0, 10);
+  const startInp = document.getElementById("report-start");
+  const endInp = document.getElementById("report-end");
+  let query = `period=${state.reportPeriod}`;
+  if (state.reportPeriod === "custom" && startInp.value && endInp.value) {
+    query = `start_date=${startInp.value}&end_date=${endInp.value}`;
   }
-  const dateStr = dateInput.value;
-  const [rep, txs] = await Promise.all([
-    api(`/api/reports/daily?date=${dateStr}`),
-    api(`/api/transactions?date=${dateStr}`),
-  ]);
 
+  const rep = await api(`/api/reports?${query}`);
+  startInp.value = rep.start_date;
+  endInp.value = rep.end_date;
+
+  const txs = await api(`/api/transactions?start_date=${rep.start_date}&end_date=${rep.end_date}`);
+
+  document.getElementById("rep-period-label").textContent =
+    `Periode: ${rep.start_date} s/d ${rep.end_date}`;
   document.getElementById("rep-omzet").textContent = fmtRp(rep.total_omzet);
   document.getElementById("rep-tx-count").textContent = `${rep.tx_count} transaksi`;
   document.getElementById("rep-profit").textContent = fmtRp(rep.gross_profit);
+  document.getElementById("rep-expenses").textContent = fmtRp(rep.total_expenses);
+  document.getElementById("rep-purchases").textContent = fmtRp(rep.total_purchases);
+  document.getElementById("rep-net-profit").textContent = fmtRp(rep.net_profit);
   document.getElementById("rep-methods").textContent = `${fmtRp(rep.total_cash)} / ${fmtRp(rep.total_qris)} / ${fmtRp(rep.total_debt)}`;
 
   document.getElementById("rep-best-sellers").innerHTML = rep.best_sellers.length
     ? rep.best_sellers
-        .map((b) => `<li><span>${esc(b.product_name)}</span><strong>${b.total_qty}</strong></li>`)
+        .map((b) => `<li><span>${esc(b.product_name)}</span><strong>${b.total_qty} terjual</strong></li>`)
         .join("")
     : `<li class="muted">Belum ada penjualan</li>`;
+
+  document.getElementById("rep-least-sellers").innerHTML = rep.least_sellers.length
+    ? rep.least_sellers
+        .map((b) => `<li><span>${esc(b.product_name)} <small class="muted">(stok ${b.stock})</small></span><strong>${b.total_qty} terjual</strong></li>`)
+        .join("")
+    : `<li class="muted">Belum ada data produk</li>`;
 
   document.getElementById("transactions-tbody").innerHTML = txs.length
     ? txs
@@ -529,7 +546,8 @@ async function loadReports() {
           (t) => `
         <tr>
           <td><strong>${esc(t.invoice_no)}</strong></td>
-          <td>${esc(t.created_at.slice(11, 16))}</td>
+          <td>${esc(t.created_at.replace("T", " ").slice(0, 16))}</td>
+          <td>${esc(t.cashier_name || "Kasir 1")}</td>
           <td>${esc(t.payment_method.toUpperCase())}</td>
           <td>${esc(t.customer_name || "Umum")}</td>
           <td class="num"><strong>${fmtRp(t.final_amount)}</strong></td>
@@ -539,7 +557,79 @@ async function loadReports() {
         </tr>`
         )
         .join("")
-    : `<tr><td colspan="6" class="muted">Belum ada transaksi pada tanggal ini.</td></tr>`;
+    : `<tr><td colspan="7" class="muted">Belum ada transaksi pada periode ini.</td></tr>`;
+
+  document.getElementById("expenses-tbody").innerHTML = rep.expenses.length
+    ? rep.expenses
+        .map(
+          (e) => `
+        <tr>
+          <td>${esc(e.expense_date)}</td>
+          <td>${esc(e.category)}</td>
+          <td>${esc(e.description)}</td>
+          <td class="num"><strong>${fmtRp(e.amount)}</strong></td>
+        </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="4" class="muted">Belum ada pengeluaran pada periode ini.</td></tr>`;
+
+  document.getElementById("purchases-tbody").innerHTML = rep.purchases.length
+    ? rep.purchases
+        .map(
+          (p) => `
+        <tr>
+          <td>${esc(p.purchase_date)}</td>
+          <td><strong>${esc(p.product_name)}</strong><div class="muted">${esc(p.supplier || "-")}</div></td>
+          <td class="num">${p.qty}</td>
+          <td class="num"><strong>${fmtRp(p.total_cost)}</strong></td>
+        </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="4" class="muted">Belum ada pembelian barang pada periode ini.</td></tr>`;
+
+  document.getElementById("stock-movements-tbody").innerHTML = rep.stock_movements.length
+    ? rep.stock_movements
+        .map(
+          (m) => `
+        <tr>
+          <td>${esc(m.created_at.replace("T", " ").slice(0, 16))}</td>
+          <td><strong>${esc(m.product_name)}</strong></td>
+          <td>${m.type === "in" ? '<span class="text-pos">MASUK</span>' : '<span class="text-neg">KELUAR</span>'}</td>
+          <td class="num"><strong>${m.qty > 0 ? "+" + m.qty : m.qty} ${esc(m.unit || "")}</strong></td>
+          <td>${esc(m.note || "-")}</td>
+        </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="5" class="muted">Belum ada mutasi stok pada periode ini.</td></tr>`;
+
+  document.getElementById("cashier-perf-tbody").innerHTML = rep.cashier_performance.length
+    ? rep.cashier_performance
+        .map(
+          (c) => `
+        <tr>
+          <td><strong>${esc(c.cashier_name)}</strong></td>
+          <td class="num">${c.tx_count}</td>
+          <td class="num"><strong>${fmtRp(c.total_omzet)}</strong></td>
+        </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="3" class="muted">Belum ada transaksi kasir pada periode ini.</td></tr>`;
+
+  document.getElementById("cash-variance-tbody").innerHTML = rep.cash_variances.length
+    ? rep.cash_variances
+        .map((v) => {
+          const cls = v.variance === 0 ? "" : v.variance > 0 ? "text-pos" : "text-neg";
+          const prefix = v.variance > 0 ? "+" : "";
+          return `
+          <tr>
+            <td><strong>${esc(v.cashier_name || "Kasir 1")}</strong><div class="muted">${esc((v.closed_at || "").replace("T", " ").slice(0, 16))}</div></td>
+            <td class="num">${fmtRp(v.expected_cash)}</td>
+            <td class="num">${fmtRp(v.actual_cash)}</td>
+            <td class="num ${cls}">${prefix}${fmtRp(v.variance)}</td>
+          </tr>`;
+        })
+        .join("")
+    : `<tr><td colspan="4" class="muted">Belum ada shift kasir yang ditutup pada periode ini.</td></tr>`;
 }
 
 function renderShiftButton() {
@@ -603,6 +693,18 @@ document.addEventListener("DOMContentLoaded", () => {
   document.getElementById("btn-theme-toggle").addEventListener("click", () => {
     const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
     applyTheme(current === "dark" ? "light" : "dark");
+  });
+
+  const cashierBtn = document.getElementById("btn-cashier-switch");
+  cashierBtn.textContent = state.activeCashier;
+  cashierBtn.addEventListener("click", () => {
+    const nextName = prompt("Masukkan nama kasir aktif:", state.activeCashier);
+    if (nextName && nextName.trim()) {
+      state.activeCashier = nextName.trim();
+      localStorage.setItem("warung_cashier_name", state.activeCashier);
+      cashierBtn.textContent = state.activeCashier;
+      toast(`Kasir aktif: ${state.activeCashier}`);
+    }
   });
 
   loadInitialData().catch((err) => toast(err.message, true));
@@ -904,9 +1006,87 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Reports & receipt lookup
-  document.getElementById("btn-refresh-report").addEventListener("click", loadReports);
-  document.getElementById("report-date").addEventListener("change", loadReports);
+  // Reports, period filters, subtabs, expenses & purchases
+  document.getElementById("report-period-pills").addEventListener("click", (e) => {
+    const pill = e.target.closest(".period-pill");
+    if (!pill) return;
+    state.reportPeriod = pill.dataset.period;
+    document.querySelectorAll(".period-pill").forEach((b) => b.classList.toggle("active", b === pill));
+    loadReports();
+  });
+
+  document.getElementById("report-subtabs").addEventListener("click", (e) => {
+    const btn = e.target.closest(".subtab-btn");
+    if (!btn) return;
+    document.querySelectorAll(".subtab-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    document.querySelectorAll(".subtab-panel").forEach((p) => p.classList.toggle("active", p.id === `subtab-${btn.dataset.subtab}`));
+  });
+
+  document.getElementById("btn-refresh-report").addEventListener("click", () => {
+    state.reportPeriod = "custom";
+    document.querySelectorAll(".period-pill").forEach((b) => b.classList.toggle("active", b.dataset.period === "custom"));
+    loadReports();
+  });
+
+  document.getElementById("btn-add-expense").addEventListener("click", () => {
+    document.getElementById("ef-date").value = new Date().toISOString().slice(0, 10);
+    openModal("modal-expense");
+  });
+
+  document.getElementById("form-expense").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/expenses", {
+        method: "POST",
+        body: JSON.stringify({
+          category: document.getElementById("ef-category").value,
+          description: document.getElementById("ef-desc").value,
+          amount: Number(document.getElementById("ef-amount").value),
+          expense_date: document.getElementById("ef-date").value,
+        }),
+      });
+      e.target.reset();
+      closeModal("modal-expense");
+      toast("Pengeluaran dicatat.");
+      loadReports();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  document.getElementById("btn-add-purchase").addEventListener("click", () => {
+    const sel = document.getElementById("puf-product");
+    sel.innerHTML = state.products
+      .map((p) => `<option value="${p.id}">${esc(p.name)} (Modal: ${fmtRp(p.cost_price)})</option>`)
+      .join("");
+    document.getElementById("puf-date").value = new Date().toISOString().slice(0, 10);
+    if (state.products[0]) document.getElementById("puf-cost").value = state.products[0].cost_price;
+    openModal("modal-purchase");
+  });
+
+  document.getElementById("form-purchase").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/purchases", {
+        method: "POST",
+        body: JSON.stringify({
+          product_id: Number(document.getElementById("puf-product").value),
+          supplier: document.getElementById("puf-supplier").value,
+          qty: Number(document.getElementById("puf-qty").value),
+          unit_cost: Number(document.getElementById("puf-cost").value),
+          purchase_date: document.getElementById("puf-date").value,
+        }),
+      });
+      e.target.reset();
+      closeModal("modal-purchase");
+      toast("Pembelian barang & stok bertambah.");
+      await loadInitialData();
+      loadReports();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
   document.getElementById("transactions-tbody").addEventListener("click", async (e) => {
     const btn = e.target.closest("[data-view-tx]");
     if (!btn) return;
@@ -928,7 +1108,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!state.activeShift) {
         await api("/api/shift/open", {
           method: "POST",
-          body: JSON.stringify({ opening_cash: cashVal, note: noteVal }),
+          body: JSON.stringify({ opening_cash: cashVal, note: noteVal, cashier_name: state.activeCashier }),
         });
         toast("Shift kasir dibuka.");
       } else {

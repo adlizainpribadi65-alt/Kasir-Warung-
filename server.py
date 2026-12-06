@@ -69,13 +69,26 @@ class WarungHandler(BaseHTTPRequestHandler):
                     self._send_json(200, db.list_debt_history(conn, cid))
                 elif path == "/api/transactions":
                     date_prefix = qs.get("date", [None])[0]
-                    self._send_json(200, db.list_transactions(conn, date_prefix))
+                    start_date = qs.get("start_date", [None])[0]
+                    end_date = qs.get("end_date", [None])[0]
+                    self._send_json(200, db.list_transactions(conn, date_prefix, start_date, end_date))
                 elif path.startswith("/api/transactions/"):
                     tx_id = int(path.split("/")[3])
                     self._send_json(200, db.get_transaction(conn, tx_id))
                 elif path == "/api/reports/daily":
                     date_str = qs.get("date", [None])[0]
                     self._send_json(200, db.get_daily_report(conn, date_str))
+                elif path == "/api/reports":
+                    self._send_json(
+                        200,
+                        db.get_period_report(
+                            conn,
+                            period=qs.get("period", [None])[0],
+                            start_date=qs.get("start_date", [None])[0],
+                            end_date=qs.get("end_date", [None])[0],
+                            date_str=qs.get("date", [None])[0],
+                        ),
+                    )
                 elif path == "/api/shift":
                     self._send_json(200, db.get_active_shift(conn))
                 else:
@@ -114,8 +127,17 @@ class WarungHandler(BaseHTTPRequestHandler):
                     self._send_json(200, res)
                 elif path == "/api/transactions":
                     self._send_json(200, db.create_transaction(conn, data))
+                elif path == "/api/expenses":
+                    self._send_json(200, db.record_expense(conn, data))
+                elif path == "/api/purchases":
+                    self._send_json(200, db.record_purchase(conn, data))
                 elif path == "/api/shift/open":
-                    res = db.open_shift(conn, int(data.get("opening_cash", 0)), data.get("note", ""))
+                    res = db.open_shift(
+                        conn,
+                        int(data.get("opening_cash", 0)),
+                        data.get("note", ""),
+                        data.get("cashier_name", "Kasir 1"),
+                    )
                     self._send_json(200, res)
                 elif path == "/api/shift/close":
                     res = db.close_shift(conn, int(data.get("actual_cash", 0)), data.get("note", ""))
