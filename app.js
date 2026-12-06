@@ -88,18 +88,33 @@ function switchPosMode(mode) {
 function getCategoryVisual(categoryName) {
   const name = (categoryName || "").toLowerCase();
   if (name.includes("sembako")) {
-    return `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="1.8"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>`;
+    return {
+      cls: "cat-sembako",
+      svg: `<svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M6 7h12l1.2 13H4.8L6 7z" fill="#fbbf24" stroke="#b45309" stroke-width="1.6"/><path d="M9 7a3 3 0 0 1 6 0" stroke="#b45309" stroke-width="1.8" stroke-linecap="round"/></svg>`,
+    };
   }
   if (name.includes("makanan")) {
-    return `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#ea580c" stroke-width="1.8"><path d="M4 12h16a7 7 0 0 1-16 0z"/><path d="M7 9l2-3M12 9V5M17 9l-2-3"/></svg>`;
+    return {
+      cls: "cat-makanan",
+      svg: `<svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M4 12h16a7 7 0 0 1-16 0z" fill="#fb923c" stroke="#c2410c" stroke-width="1.6"/><path d="M8 9l1.5-3M12 9V5M16 9l-1.5-3" stroke="#c2410c" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+    };
   }
   if (name.includes("minuman")) {
-    return `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="1.8"><path d="M7 6h10l-1.2 13H8.2L7 6z"/><path d="M12 6l2-3"/></svg>`;
+    return {
+      cls: "cat-minuman",
+      svg: `<svg width="32" height="32" viewBox="0 0 24 24" fill="none"><path d="M7 7h10l-1.2 12H8.2L7 7z" fill="#38bdf8" stroke="#0369a1" stroke-width="1.6"/><path d="M12 7l2-3.5h2" stroke="#0369a1" stroke-width="1.7" stroke-linecap="round"/></svg>`,
+    };
   }
   if (name.includes("rokok")) {
-    return `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8"><rect x="3" y="10" width="18" height="6" rx="1"/><path d="M16 10v6M18 4c0 2-2 2-2 4"/></svg>`;
+    return {
+      cls: "cat-rokok",
+      svg: `<svg width="32" height="32" viewBox="0 0 24 24" fill="none"><rect x="3" y="10" width="18" height="6" rx="1.2" fill="#cbd5e1" stroke="#334155" stroke-width="1.6"/><rect x="16" y="10" width="5" height="6" fill="#f59e0b" stroke="#334155" stroke-width="1.4"/><path d="M18 4c0 2-2 2-2 4" stroke="#64748b" stroke-width="1.6" stroke-linecap="round"/></svg>`,
+    };
   }
-  return `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="1.8"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 6V4h8v2"/></svg>`;
+  return {
+    cls: "cat-rumah",
+    svg: `<svg width="32" height="32" viewBox="0 0 24 24" fill="none"><rect x="4" y="7" width="16" height="13" rx="2" fill="#5eead4" stroke="#0f766e" stroke-width="1.6"/><path d="M8 7V4h8v3" stroke="#0f766e" stroke-width="1.6"/></svg>`,
+  };
 }
 
 async function loadInitialData() {
@@ -166,11 +181,12 @@ function renderPosProducts() {
   grid.innerHTML = filtered
     .map((p) => {
       const isLow = p.stock <= p.min_stock;
+      const vis = getCategoryVisual(p.category_name);
       return `
         <button class="product-card ${p.stock <= 0 ? "out-of-stock" : ""}" data-add-prod="${p.id}">
           <span class="prod-corner ${isLow ? "low" : ""}"></span>
           <div>
-            <div class="prod-visual">${getCategoryVisual(p.category_name)}</div>
+            <div class="prod-visual ${vis.cls}">${vis.svg}</div>
             <div class="prod-name">${esc(p.name)}</div>
           </div>
           <div class="prod-bottom">

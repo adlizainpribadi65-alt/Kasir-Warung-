@@ -1,11 +1,13 @@
 <!DOCTYPE html>
 <html lang="id">
+
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Warung Berkah POS</title>
-  <link rel="stylesheet" href="./styles.css?v=20261206c" />
+  <link rel="stylesheet" href="./styles.css?v=20261206d" />
 </head>
+
 <body>
   <!-- TOPBAR BIRU ALA POS ASLI -->
   <header class="topbar no-print">
@@ -102,6 +104,7 @@
           </div>
 
           <button class="bill-pay-btn" id="btn-checkout" disabled>
+            <span class="pay-btn-label">BAYAR</span>
             <span id="cart-total">Rp 0</span>
           </button>
         </aside>
@@ -110,12 +113,7 @@
         <div class="catalog-panel">
           <div class="catalog-search-bar">
             <span class="search-icon">&#128269;</span>
-            <input
-              type="text"
-              id="pos-search"
-              placeholder="Cari barang atau scan barcode..."
-              autocomplete="off"
-            />
+            <input type="text" id="pos-search" placeholder="Cari barang atau scan barcode..." autocomplete="off" />
             <span class="active-cat-label" id="active-cat-label">Semua Kategori</span>
           </div>
 
@@ -538,7 +536,8 @@
 
   <div class="toast-container no-print" id="toast-container"></div>
 
-  <script src="./local_db.js?v=20261206c"></script>
-  <script src="./app.js?v=20261206c"></script>
+  <script src="./local_db.js?v=20261206d"></script>
+  <script src="./app.js?v=20261206d"></script>
 </body>
+
 </html>

@@ -41,7 +41,7 @@
 }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   background: var(--bg-page);
   color: var(--text);
   line-height: 1.35;
@@ -49,6 +49,8 @@ body {
   overflow: hidden;
   display: flex;
   flex-direction: column;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
 }
 
 .hidden {
@@ -57,14 +59,15 @@ body {
 
 /* ---------- TOPBAR BIRU ---------- */
 .topbar {
-  background: var(--pos-blue);
+  background: linear-gradient(90deg, var(--pos-blue-dark) 0%, var(--pos-blue) 100%);
   color: #fff;
-  height: 50px;
-  padding: 0 0.85rem;
+  height: 52px;
+  padding: 0 0.9rem;
   display: flex;
   align-items: center;
   justify-content: space-between;
   border-bottom: 1px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
   flex-shrink: 0;
   z-index: 20;
 }
@@ -500,15 +503,27 @@ body {
 }
 
 .bill-pay-btn {
-  background: var(--pos-green);
+  background: linear-gradient(180deg, #52bc56 0%, var(--pos-green) 100%);
   color: #fff;
   border: none;
-  padding: 0.9rem 1rem;
-  font-size: 1.2rem;
+  padding: 0.88rem 1.15rem;
+  font-size: 1.15rem;
   font-weight: 800;
   cursor: pointer;
   letter-spacing: 0.02em;
   flex-shrink: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  box-shadow: 0 -2px 10px rgba(76, 176, 80, 0.25);
+  transition: filter 0.12s ease;
+}
+
+.pay-btn-label {
+  font-size: 0.85rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  opacity: 0.95;
 }
 
 .bill-pay-btn:hover:not(:disabled) {
@@ -517,17 +532,18 @@ body {
 
 .bill-pay-btn:disabled {
   background: #94a3b8;
+  box-shadow: none;
   cursor: not-allowed;
 }
 
 /* RIGHT: BLUE CATALOG PANEL */
 .catalog-panel {
-  background: var(--pos-blue);
+  background: linear-gradient(180deg, var(--pos-blue) 0%, var(--pos-blue-dark) 100%);
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  padding: 0.65rem 0.85rem 0.75rem;
+  padding: 0.7rem 0.9rem 0.8rem;
 }
 
 .catalog-search-bar {
@@ -581,17 +597,22 @@ body {
   position: relative;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: 6px;
   padding: 0.55rem;
-  min-height: 126px;
+  min-height: 132px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   text-align: left;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.16);
-  transition: transform 0.08s ease;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.14);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
   overflow: hidden;
+}
+
+.product-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.22);
 }
 
 .product-card:active {
@@ -618,13 +639,25 @@ body {
 }
 
 .prod-visual {
-  height: 54px;
+  height: 58px;
   display: grid;
   place-items: center;
-  border-radius: 4px;
+  border-radius: 5px;
   background: var(--surface-alt);
-  margin-bottom: 0.4rem;
+  margin-bottom: 0.45rem;
 }
+
+.prod-visual.cat-sembako { background: #fef3c7; }
+.prod-visual.cat-makanan { background: #ffedd5; }
+.prod-visual.cat-minuman { background: #e0f2fe; }
+.prod-visual.cat-rokok { background: #e2e8f0; }
+.prod-visual.cat-rumah { background: #ccfbf1; }
+
+[data-theme="dark"] .prod-visual.cat-sembako { background: #451a03; }
+[data-theme="dark"] .prod-visual.cat-makanan { background: #431407; }
+[data-theme="dark"] .prod-visual.cat-minuman { background: #0c4a6e; }
+[data-theme="dark"] .prod-visual.cat-rokok { background: #334155; }
+[data-theme="dark"] .prod-visual.cat-rumah { background: #134e4a; }
 
 .prod-name {
   font-size: 0.78rem;
