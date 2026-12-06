@@ -5,62 +5,55 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Warung Berkah POS</title>
-  <link rel="stylesheet" href="./styles.css?v=20261206f" />
+  <link rel="stylesheet" href="./styles.css?v=20261206g" />
 </head>
 
 <body>
-  <!-- HALAMAN LOGIN / DAFTAR -->
+  <!-- HALAMAN LOGIN / DAFTAR 2 PANEL -->
   <div class="auth-screen no-print" id="auth-screen">
-    <div class="auth-card">
-      <div class="auth-brand">
-        <div class="auth-logo">W</div>
-        <div>
-          <h1>Warung Berkah POS</h1>
-          <p class="muted" id="auth-mode-hint">Masuk untuk menyinkronkan data warung Anda</p>
+    <div class="auth-split-card">
+      <!-- PANEL KIRI: FORM SIGN IN / SIGN UP -->
+      <div class="auth-left">
+        <h1 class="auth-heading" id="auth-heading">Sign in</h1>
+
+        <div class="auth-quick-circles">
+          <button type="button" class="auth-circle-btn" id="btn-toggle-cloud-panel" title="Pengaturan Cloud Supabase">&#9729;</button>
+          <button type="button" class="auth-circle-btn" id="btn-fill-demo" title="Isi Akun Demo Lokal">W</button>
+          <button type="button" class="auth-circle-btn" id="btn-auth-theme" title="Ganti Tema Dark / Light">&#9789;</button>
+        </div>
+
+        <p class="auth-subtext" id="auth-subtext">atau gunakan akun anda</p>
+
+        <form id="form-auth" class="auth-form">
+          <div id="auth-warung-wrap" class="hidden">
+            <input type="text" id="auth-warung" class="auth-input" placeholder="Nama Warung" />
+          </div>
+          <input type="text" id="auth-username" class="auth-input" required placeholder="Email atau Username" />
+          <input type="password" id="auth-password" class="auth-input" required placeholder="Password" />
+
+          <button type="button" class="auth-link-btn" id="btn-offline-demo">
+            Masuk Mode Offline (Tanpa Akun)?
+          </button>
+
+          <button type="submit" class="auth-pill-btn" id="btn-auth-submit">SIGN IN</button>
+        </form>
+
+        <div class="cloud-inline-panel hidden" id="cloud-setup-box">
+          <div class="cloud-inline-title">Pengaturan Cloud (Supabase)</div>
+          <input type="url" id="cloud-url" class="auth-input" placeholder="Supabase URL (https://xxxx.supabase.co)" />
+          <input type="text" id="cloud-key" class="auth-input" placeholder="Supabase Anon Key (eyJhbGci...)" />
+          <button type="button" class="btn btn-outline btn-sm btn-block" id="btn-save-cloud">Simpan Pengaturan Cloud</button>
         </div>
       </div>
 
-      <div class="auth-tabs" id="auth-tabs">
-        <button type="button" class="auth-tab active" data-auth-tab="login">Masuk</button>
-        <button type="button" class="auth-tab" data-auth-tab="register">Daftar Akun</button>
+      <!-- PANEL KANAN: HIJAU HALO, TEMAN! -->
+      <div class="auth-right">
+        <h2 id="auth-overlay-title">Halo, Teman!</h2>
+        <p id="auth-overlay-desc">
+          Daftarkan diri anda dan mulai gunakan layanan kasir warung kami segera
+        </p>
+        <button type="button" class="auth-ghost-btn" id="btn-switch-auth-mode">SIGN UP</button>
       </div>
-
-      <form id="form-auth" class="form-stack">
-        <div id="auth-warung-wrap" class="hidden">
-          <label class="field-label">Nama Warung</label>
-          <input type="text" id="auth-warung" placeholder="Contoh: Warung Berkah Jaya" />
-        </div>
-        <div>
-          <label class="field-label" id="auth-user-label">Username / Email</label>
-          <input type="text" id="auth-username" required placeholder="admin atau email@contoh.com" />
-        </div>
-        <div>
-          <label class="field-label">Password</label>
-          <input type="password" id="auth-password" required placeholder="Minimal 4 karakter" />
-        </div>
-        <button type="submit" class="btn btn-primary btn-lg btn-block" id="btn-auth-submit">Masuk ke Kasir</button>
-      </form>
-
-      <details class="cloud-setup-box" id="cloud-setup-box">
-        <summary>Pengaturan Cloud Database (Supabase — Sync Antar Device)</summary>
-        <div class="form-stack" style="margin-top:0.6rem;">
-          <p class="muted">Isi URL &amp; Anon Key dari proyek Supabase Anda agar data tersinkronisasi otomatis di semua HP/Laptop lewat GitHub Pages.</p>
-          <div>
-            <label class="field-label">Supabase Project URL</label>
-            <input type="url" id="cloud-url" placeholder="https://xxxx.supabase.co" />
-          </div>
-          <div>
-            <label class="field-label">Supabase Anon Key</label>
-            <input type="text" id="cloud-key" placeholder="eyJhbGciOi..." />
-          </div>
-          <button type="button" class="btn btn-outline btn-sm" id="btn-save-cloud">Simpan Pengaturan Cloud</button>
-        </div>
-      </details>
-
-      <div class="auth-divider"><span>atau</span></div>
-      <button type="button" class="btn btn-outline btn-block" id="btn-offline-demo">
-        Masuk Mode Offline (Perangkat Ini Saja)
-      </button>
     </div>
   </div>
 
@@ -805,9 +798,9 @@
 
   <div class="toast-container no-print" id="toast-container"></div>
 
-  <script src="./cloud_sync.js?v=20261206f"></script>
-  <script src="./local_db.js?v=20261206f"></script>
-  <script src="./app.js?v=20261206f"></script>
+  <script src="./cloud_sync.js?v=20261206g"></script>
+  <script src="./local_db.js?v=20261206g"></script>
+  <script src="./app.js?v=20261206g"></script>
 </body>
 
 </html>

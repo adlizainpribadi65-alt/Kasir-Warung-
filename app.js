@@ -773,16 +773,37 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  // Auth tabs & forms
+  // Auth 2-panel toggle & quick buttons
   let authMode = "login";
-  document.getElementById("auth-tabs").addEventListener("click", (e) => {
-    const tab = e.target.closest(".auth-tab");
-    if (!tab) return;
-    authMode = tab.dataset.authTab;
-    document.querySelectorAll(".auth-tab").forEach((b) => b.classList.toggle("active", b === tab));
-    document.getElementById("auth-warung-wrap").classList.toggle("hidden", authMode !== "register");
-    document.getElementById("btn-auth-submit").textContent =
-      authMode === "register" ? "Daftar & Masuk" : "Masuk ke Kasir";
+  document.getElementById("btn-switch-auth-mode").addEventListener("click", () => {
+    authMode = authMode === "login" ? "register" : "login";
+    const isReg = authMode === "register";
+    document.getElementById("auth-heading").textContent = isReg ? "Buat Akun" : "Sign in";
+    document.getElementById("auth-subtext").textContent = isReg
+      ? "atau gunakan email untuk mendaftar"
+      : "atau gunakan akun anda";
+    document.getElementById("auth-warung-wrap").classList.toggle("hidden", !isReg);
+    document.getElementById("btn-auth-submit").textContent = isReg ? "SIGN UP" : "SIGN IN";
+    document.getElementById("auth-overlay-title").textContent = isReg ? "Selamat Datang!" : "Halo, Teman!";
+    document.getElementById("auth-overlay-desc").textContent = isReg
+      ? "Sudah punya akun warung? Masuk di sini untuk melihat data Anda"
+      : "Daftarkan diri anda dan mulai gunakan layanan kasir warung kami segera";
+    document.getElementById("btn-switch-auth-mode").textContent = isReg ? "SIGN IN" : "SIGN UP";
+  });
+
+  document.getElementById("btn-toggle-cloud-panel").addEventListener("click", () => {
+    document.getElementById("cloud-setup-box").classList.toggle("hidden");
+  });
+
+  document.getElementById("btn-fill-demo").addEventListener("click", () => {
+    document.getElementById("auth-username").value = "admin";
+    document.getElementById("auth-password").value = "admin123";
+    toast("Akun demo lokal (admin / admin123) diisi.");
+  });
+
+  document.getElementById("btn-auth-theme").addEventListener("click", () => {
+    const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+    applyTheme(current === "dark" ? "light" : "dark");
   });
 
   document.getElementById("btn-save-cloud").addEventListener("click", () => {
@@ -811,8 +832,8 @@ document.addEventListener("DOMContentLoaded", () => {
       }
 
       if (IS_STATIC_HOST) {
-        toast("Isi Pengaturan Cloud (Supabase) dulu agar bisa login antar device, atau klik Mode Offline.", true);
-        document.getElementById("cloud-setup-box").open = true;
+        toast("Klik ikon awan untuk isi Pengaturan Cloud (Supabase), atau klik Masuk Mode Offline.", true);
+        document.getElementById("cloud-setup-box").classList.remove("hidden");
         return;
       }
 
