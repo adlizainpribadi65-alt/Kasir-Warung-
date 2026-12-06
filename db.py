@@ -1,4 +1,6 @@
 from contextlib import contextmanager
+import hashlib
+import secrets
 import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -138,6 +140,21 @@ def init_db(db_path: Path = DB_PATH, seed: bool = True) -> None:
                 note TEXT DEFAULT '',
                 created_at TEXT NOT NULL
             );
+
+            CREATE TABLE IF NOT EXISTS users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                password_hash TEXT NOT NULL,
+                salt TEXT NOT NULL,
+                warung_name TEXT NOT NULL DEFAULT 'Warung Berkah',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS sessions (
+                token TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                created_at TEXT NOT NULL
+            );
             """
         )
 
@@ -201,6 +218,66 @@ def _seed_data(conn: sqlite3.Connection) -> None:
         "INSERT INTO debt_payments (customer_id, amount, type, note, created_at) VALUES (3, 18000, 'kasbon', 'Saldo awal kasbon', ?)",
         (now,),
     )
+    register_user(conn, "admin", "admin123", "Warung Berkah")
+
+
+def _hash_password(password: str, salt: str) -> str:
+    return hashlib.pbkdf2_hmac("sha256", password.encode("utf-8"), salt.encode("utf-8"), 100_000).hex()
+
+
+def register_user(
+    conn: sqlite3.Connection, username: str, password: str, warung_name: str = "Warung Berkah"
+) -> dict[str, Any]:
+    uname = username.strip().lower()
+    if len(uname) < 3 or len(password) < 4:
+        raise ValueError("Username minimal 3 karakter dan password minimal 4 karakter")
+    exists = conn.execute("SELECT id FROM users WHERE username = ?", (uname,)).fetchone()
+    if exists:
+        raise ValueError("Username sudah terdaftar")
+    salt = secrets.token_hex(16)
+    pw_hash = _hash_password(password, salt)
+    cur = conn.execute(
+        "INSERT INTO users (username, password_hash, salt, warung_name, created_at) VALUES (?, ?, ?, ?, ?)",
+        (uname, pw_hash, salt, warung_name.strip() or "Warung Berkah", now_iso()),
+    )
+    token = secrets.token_hex(32)
+    conn.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)", (token, cur.lastrowid, now_iso()))
+    return {
+        "token": token,
+        "user": {"id": cur.lastrowid, "username": uname, "warung_name": warung_name.strip() or "Warung Berkah"},
+    }
+
+
+def login_user(conn: sqlite3.Connection, username: str, password: str) -> dict[str, Any]:
+    uname = username.strip().lower()
+    user = conn.execute("SELECT * FROM users WHERE username = ?", (uname,)).fetchone()
+    if not user or _hash_password(password, user["salt"]) != user["password_hash"]:
+        raise ValueError("Username atau password salah")
+    token = secrets.token_hex(32)
+    conn.execute("INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)", (token, user["id"], now_iso()))
+    return {
+        "token": token,
+        "user": {"id": user["id"], "username": user["username"], "warung_name": user["warung_name"]},
+    }
+
+
+def get_session_user(conn: sqlite3.Connection, token: str) -> dict[str, Any] | None:
+    if not token:
+        return None
+    row = conn.execute(
+        """
+        SELECT u.id, u.username, u.warung_name
+        FROM sessions s JOIN users u ON s.user_id = u.id
+        WHERE s.token = ?
+        """,
+        (token,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def logout_user(conn: sqlite3.Connection, token: str) -> None:
+    if token:
+        conn.execute("DELETE FROM sessions WHERE token = ?", (token,))
 
 
 def now_iso() -> str:

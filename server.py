@@ -8,7 +8,7 @@ from urllib.parse import parse_qs, urlparse
 import db
 
 STATIC_DIR = Path(__file__).parent
-ALLOWED_STATIC = {"index.html", "styles.css", "app.js", "local_db.js"}
+ALLOWED_STATIC = {"index.html", "styles.css", "app.js", "local_db.js", "cloud_sync.js"}
 
 
 class WarungHandler(BaseHTTPRequestHandler):
@@ -91,6 +91,14 @@ class WarungHandler(BaseHTTPRequestHandler):
                     )
                 elif path == "/api/shift":
                     self._send_json(200, db.get_active_shift(conn))
+                elif path == "/api/auth/me":
+                    auth = self.headers.get("Authorization", "")
+                    token = auth.replace("Bearer ", "").strip()
+                    user = db.get_session_user(conn, token)
+                    if not user:
+                        self._send_json(401, {"error": "Sesi tidak valid"})
+                    else:
+                        self._send_json(200, {"user": user})
                 else:
                     self._send_json(404, {"error": "Endpoint tidak ditemukan"})
         except ValueError as err:
@@ -103,7 +111,17 @@ class WarungHandler(BaseHTTPRequestHandler):
         try:
             data = self._read_json()
             with db.get_connection() as conn:
-                if path == "/api/products":
+                if path == "/api/auth/register":
+                    res = db.register_user(conn, data["username"], data["password"], data.get("warung_name", "Warung Berkah"))
+                    self._send_json(200, res)
+                elif path == "/api/auth/login":
+                    res = db.login_user(conn, data["username"], data["password"])
+                    self._send_json(200, res)
+                elif path == "/api/auth/logout":
+                    auth = self.headers.get("Authorization", "")
+                    db.logout_user(conn, auth.replace("Bearer ", "").strip())
+                    self._send_json(200, {"ok": True})
+                elif path == "/api/products":
                     self._send_json(200, db.save_product(conn, data))
                 elif path == "/api/products/stock":
                     res = db.adjust_stock(

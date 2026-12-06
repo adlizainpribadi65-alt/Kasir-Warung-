@@ -5,10 +5,67 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Warung Berkah POS</title>
-  <link rel="stylesheet" href="./styles.css?v=20261206e" />
+  <link rel="stylesheet" href="./styles.css?v=20261206f" />
 </head>
 
 <body>
+  <!-- HALAMAN LOGIN / DAFTAR -->
+  <div class="auth-screen no-print" id="auth-screen">
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="auth-logo">W</div>
+        <div>
+          <h1>Warung Berkah POS</h1>
+          <p class="muted" id="auth-mode-hint">Masuk untuk menyinkronkan data warung Anda</p>
+        </div>
+      </div>
+
+      <div class="auth-tabs" id="auth-tabs">
+        <button type="button" class="auth-tab active" data-auth-tab="login">Masuk</button>
+        <button type="button" class="auth-tab" data-auth-tab="register">Daftar Akun</button>
+      </div>
+
+      <form id="form-auth" class="form-stack">
+        <div id="auth-warung-wrap" class="hidden">
+          <label class="field-label">Nama Warung</label>
+          <input type="text" id="auth-warung" placeholder="Contoh: Warung Berkah Jaya" />
+        </div>
+        <div>
+          <label class="field-label" id="auth-user-label">Username / Email</label>
+          <input type="text" id="auth-username" required placeholder="admin atau email@contoh.com" />
+        </div>
+        <div>
+          <label class="field-label">Password</label>
+          <input type="password" id="auth-password" required placeholder="Minimal 4 karakter" />
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg btn-block" id="btn-auth-submit">Masuk ke Kasir</button>
+      </form>
+
+      <details class="cloud-setup-box" id="cloud-setup-box">
+        <summary>Pengaturan Cloud Database (Supabase — Sync Antar Device)</summary>
+        <div class="form-stack" style="margin-top:0.6rem;">
+          <p class="muted">Isi URL &amp; Anon Key dari proyek Supabase Anda agar data tersinkronisasi otomatis di semua HP/Laptop lewat GitHub Pages.</p>
+          <div>
+            <label class="field-label">Supabase Project URL</label>
+            <input type="url" id="cloud-url" placeholder="https://xxxx.supabase.co" />
+          </div>
+          <div>
+            <label class="field-label">Supabase Anon Key</label>
+            <input type="text" id="cloud-key" placeholder="eyJhbGciOi..." />
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="btn-save-cloud">Simpan Pengaturan Cloud</button>
+        </div>
+      </details>
+
+      <div class="auth-divider"><span>atau</span></div>
+      <button type="button" class="btn btn-outline btn-block" id="btn-offline-demo">
+        Masuk Mode Offline (Perangkat Ini Saja)
+      </button>
+    </div>
+  </div>
+
+  <!-- APLIKASI UTAMA (TERSEMBUNYI SEBELUM LOGIN) -->
+  <div id="app-wrapper" class="app-wrapper hidden">
   <!-- TOPBAR BIRU ALA POS ASLI -->
   <header class="topbar no-print">
     <div class="topbar-left">
@@ -50,7 +107,10 @@
         <button class="nav-btn" data-tab="reports">Laporan Harian</button>
       </nav>
       <div class="drawer-footer">
-        <button class="btn btn-outline btn-block" id="btn-shift-status">Shift: Tutup</button>
+        <div class="muted" id="drawer-user-info" style="margin-bottom:0.5rem;">Akun: Offline</div>
+        <button class="btn btn-outline btn-block" id="btn-shift-status" style="margin-bottom:0.45rem;">Shift: Tutup</button>
+        <button class="btn btn-outline btn-block" id="btn-sync-cloud" style="margin-bottom:0.45rem;display:none;">Sinkronkan Cloud</button>
+        <button class="btn btn-ghost-danger btn-block" id="btn-logout">Keluar (Logout)</button>
       </div>
     </aside>
   </div>
@@ -741,10 +801,13 @@
     </div>
   </div>
 
+  </div> <!-- END #app-wrapper -->
+
   <div class="toast-container no-print" id="toast-container"></div>
 
-  <script src="./local_db.js?v=20261206e"></script>
-  <script src="./app.js?v=20261206e"></script>
+  <script src="./cloud_sync.js?v=20261206f"></script>
+  <script src="./local_db.js?v=20261206f"></script>
+  <script src="./app.js?v=20261206f"></script>
 </body>
 
 </html>

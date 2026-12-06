@@ -34,13 +34,26 @@ const IS_STATIC_HOST =
   window.location.hostname.endsWith("github.io") ||
   window.location.protocol === "file:";
 
+async function runLocalWithSync(url, options = {}) {
+  const result = await window.localApi(url, options);
+  const method = (options.method || "GET").toUpperCase();
+  if (method === "POST" && window.cloudSync?.getSession()) {
+    window.cloudSync.pushToCloud().catch(() => {});
+  }
+  return result;
+}
+
 async function api(url, options = {}) {
   if (IS_STATIC_HOST && typeof window.localApi === "function") {
-    return window.localApi(url, options);
+    return runLocalWithSync(url, options);
   }
   try {
+    const token = localStorage.getItem("warung_local_token");
     const res = await fetch(url, {
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       ...options,
     });
     const contentType = res.headers.get("content-type") || "";
@@ -55,7 +68,7 @@ async function api(url, options = {}) {
       typeof window.localApi === "function" &&
       (err.message === "STATIC_FALLBACK" || err instanceof TypeError)
     ) {
-      return window.localApi(url, options);
+      return runLocalWithSync(url, options);
     }
     throw err;
   }
@@ -687,6 +700,59 @@ function applyTheme(theme) {
   if (btn) btn.textContent = isDark ? "Light" : "Dark";
 }
 
+function showApp(userLabel, isCloud = false) {
+  document.getElementById("auth-screen").classList.add("hidden");
+  document.getElementById("app-wrapper").classList.remove("hidden");
+  document.getElementById("drawer-user-info").textContent = `Akun: ${userLabel}`;
+  document.getElementById("btn-sync-cloud").style.display = isCloud ? "block" : "none";
+  loadInitialData().catch((err) => toast(err.message, true));
+}
+
+function showAuthScreen() {
+  document.getElementById("app-wrapper").classList.add("hidden");
+  document.getElementById("auth-screen").classList.remove("hidden");
+  document.getElementById("drawer-backdrop").classList.add("hidden");
+}
+
+async function initAuthAndApp() {
+  const cfg = window.cloudSync?.getConfig();
+  if (cfg) {
+    document.getElementById("cloud-url").value = cfg.url;
+    document.getElementById("cloud-key").value = cfg.anonKey;
+  }
+
+  const cloudSession = window.cloudSync?.getSession();
+  if (cloudSession && cfg) {
+    try {
+      await window.cloudSync.pullFromCloud();
+      showApp(`${cloudSession.warung_name} (${cloudSession.email})`, true);
+      return;
+    } catch {
+      window.cloudSync.logout();
+    }
+  }
+
+  const localToken = localStorage.getItem("warung_local_token");
+  if (localToken && !IS_STATIC_HOST) {
+    try {
+      const me = await api("/api/auth/me");
+      if (me?.user) {
+        showApp(`${me.user.warung_name} (@${me.user.username})`, false);
+        return;
+      }
+    } catch {
+      localStorage.removeItem("warung_local_token");
+    }
+  }
+
+  if (localStorage.getItem("warung_offline_mode") === "1") {
+    showApp("Mode Offline (Lokal)", false);
+    return;
+  }
+
+  showAuthScreen();
+}
+
 /* ---------- EVENT WIRING ---------- */
 document.addEventListener("DOMContentLoaded", () => {
   applyTheme(localStorage.getItem("warung_theme") || "light");
@@ -707,7 +773,97 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   });
 
-  loadInitialData().catch((err) => toast(err.message, true));
+  // Auth tabs & forms
+  let authMode = "login";
+  document.getElementById("auth-tabs").addEventListener("click", (e) => {
+    const tab = e.target.closest(".auth-tab");
+    if (!tab) return;
+    authMode = tab.dataset.authTab;
+    document.querySelectorAll(".auth-tab").forEach((b) => b.classList.toggle("active", b === tab));
+    document.getElementById("auth-warung-wrap").classList.toggle("hidden", authMode !== "register");
+    document.getElementById("btn-auth-submit").textContent =
+      authMode === "register" ? "Daftar & Masuk" : "Masuk ke Kasir";
+  });
+
+  document.getElementById("btn-save-cloud").addEventListener("click", () => {
+    const url = document.getElementById("cloud-url").value;
+    const key = document.getElementById("cloud-key").value;
+    window.cloudSync.saveConfig(url, key);
+    toast(url && key ? "Pengaturan Cloud Supabase disimpan." : "Pengaturan Cloud dihapus.");
+  });
+
+  document.getElementById("form-auth").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const username = document.getElementById("auth-username").value.trim();
+    const password = document.getElementById("auth-password").value;
+    const warungName = document.getElementById("auth-warung").value.trim() || "Warung Berkah";
+    const cfg = window.cloudSync?.getConfig();
+
+    try {
+      if (cfg) {
+        const session =
+          authMode === "register"
+            ? await window.cloudSync.register(username, password, warungName)
+            : await window.cloudSync.login(username, password);
+        toast("Berhasil terhubung ke Cloud Database!");
+        showApp(`${session.warung_name} (${session.email})`, true);
+        return;
+      }
+
+      if (IS_STATIC_HOST) {
+        toast("Isi Pengaturan Cloud (Supabase) dulu agar bisa login antar device, atau klik Mode Offline.", true);
+        document.getElementById("cloud-setup-box").open = true;
+        return;
+      }
+
+      const endpoint = authMode === "register" ? "/api/auth/register" : "/api/auth/login";
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username, password, warung_name: warungName }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Gagal masuk");
+      localStorage.setItem("warung_local_token", data.token);
+      localStorage.removeItem("warung_offline_mode");
+      toast("Berhasil masuk!");
+      showApp(`${data.user.warung_name} (@${data.user.username})`, false);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  document.getElementById("btn-offline-demo").addEventListener("click", () => {
+    localStorage.setItem("warung_offline_mode", "1");
+    showApp("Mode Offline (Lokal)", false);
+  });
+
+  document.getElementById("btn-sync-cloud").addEventListener("click", async () => {
+    try {
+      await window.cloudSync.pushToCloud();
+      await window.cloudSync.pullFromCloud();
+      await loadInitialData();
+      toast("Data berhasil disinkronkan dengan Cloud!");
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  document.getElementById("btn-logout").addEventListener("click", async () => {
+    const token = localStorage.getItem("warung_local_token");
+    if (token && !IS_STATIC_HOST) {
+      fetch("/api/auth/logout", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {});
+    }
+    localStorage.removeItem("warung_local_token");
+    localStorage.removeItem("warung_offline_mode");
+    window.cloudSync?.logout();
+    showAuthScreen();
+  });
+
+  initAuthAndApp();
 
   // Drawer & top navigation
   document.getElementById("btn-menu-drawer").addEventListener("click", () => {

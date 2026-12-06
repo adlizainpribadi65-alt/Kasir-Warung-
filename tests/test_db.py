@@ -116,6 +116,19 @@ class TestKasirWarungDB(unittest.TestCase):
             self.assertEqual(rep["cash_variances"][0]["variance"], -1000)
             self.assertTrue(len(rep["stock_movements"]) >= 2)
 
+    def test_user_auth_and_session(self) -> None:
+        with db.get_connection(self.db_path) as conn:
+            # Default admin seeded
+            admin = db.login_user(conn, "admin", "admin123")
+            self.assertEqual(admin["user"]["username"], "admin")
+            self.assertIsNotNone(db.get_session_user(conn, admin["token"]))
+
+            reg = db.register_user(conn, "kasirbaru", "rahasia123", "Warung Maju")
+            self.assertEqual(reg["user"]["warung_name"], "Warung Maju")
+
+            db.logout_user(conn, reg["token"])
+            self.assertIsNone(db.get_session_user(conn, reg["token"]))
+
 
 if __name__ == "__main__":
     unittest.main()
