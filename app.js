@@ -646,8 +646,8 @@ async function loadReports() {
 }
 
 function renderShiftButton() {
-  const btn = document.getElementById("btn-shift-status");
-  btn.textContent = state.activeShift ? "Shift: Buka (Tutup Kasir)" : "Shift: Tutup (Buka Kasir)";
+  const lbl = document.getElementById("shift-label-text");
+  if (lbl) lbl.textContent = state.activeShift ? "Shift: Buka (Tutup Kasir)" : "Shift: Tutup (Buka Kasir)";
 }
 
 async function openShiftModal() {
@@ -703,8 +703,10 @@ function applyTheme(theme) {
 function showApp(userLabel, isCloud = false) {
   document.getElementById("auth-screen").classList.add("hidden");
   document.getElementById("app-wrapper").classList.remove("hidden");
-  document.getElementById("drawer-user-info").textContent = `Akun: ${userLabel}`;
-  document.getElementById("btn-sync-cloud").style.display = isCloud ? "block" : "none";
+  document.getElementById("drawer-user-info").textContent = userLabel;
+  const av = document.getElementById("drawer-avatar");
+  if (av) av.textContent = (userLabel.trim()[0] || "W").toUpperCase();
+  document.getElementById("btn-sync-cloud").style.display = isCloud ? "flex" : "none";
   loadInitialData().catch((err) => toast(err.message, true));
 }
 
@@ -898,8 +900,29 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("nav-tabs").addEventListener("click", (e) => {
-    const btn = e.target.closest(".nav-btn");
-    if (btn) switchTab(btn.dataset.tab);
+    const sub = e.target.closest("[data-report-jump]");
+    if (sub) {
+      const targetSub = sub.dataset.reportJump;
+      switchTab("reports");
+      document.querySelectorAll(".subtab-btn").forEach((b) => b.classList.toggle("active", b.dataset.subtab === targetSub));
+      document.querySelectorAll(".subtab-panel").forEach((p) => p.classList.toggle("active", p.id === `subtab-${targetSub}`));
+      return;
+    }
+    const btn = e.target.closest(".nav-btn[data-tab]");
+    if (btn) {
+      if (btn.id === "drawer-reports-btn") {
+        document.getElementById("drawer-report-sublinks").classList.toggle("collapsed");
+      }
+      switchTab(btn.dataset.tab);
+    }
+  });
+
+  document.getElementById("drawer-search").addEventListener("input", (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    document.querySelectorAll("#nav-tabs .nav-btn, #nav-tabs .drawer-sub-btn").forEach((el) => {
+      const match = !q || el.textContent.toLowerCase().includes(q);
+      el.style.display = match ? "" : "none";
+    });
   });
 
   document.querySelectorAll("[data-nav]").forEach((btn) => {

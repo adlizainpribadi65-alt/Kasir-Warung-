@@ -5,7 +5,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Warung Berkah POS</title>
-  <link rel="stylesheet" href="./styles.css?v=20261206h" />
+  <link rel="stylesheet" href="./styles.css?v=20261206i" />
 </head>
 
 <body>
@@ -83,27 +83,62 @@
     </div>
   </header>
 
-  <!-- DRAWER MENU SAMPING -->
+  <!-- DRAWER MENU SAMPING (MODERN HIJAU) -->
   <div class="drawer-backdrop hidden no-print" id="drawer-backdrop">
     <aside class="nav-drawer">
-      <div class="drawer-header">
-        <div>
-          <div class="drawer-title">Warung Berkah</div>
-          <div class="drawer-sub">Sistem Kasir &amp; Pembukuan</div>
-        </div>
-        <button class="btn-close-white" id="btn-close-drawer">&times;</button>
+      <div class="drawer-wave"></div>
+      <div class="drawer-brand-row">
+        <div class="drawer-logo-badge">W</div>
+        <div class="drawer-brand-text">Warung POS</div>
+        <button class="drawer-close-btn" id="btn-close-drawer" title="Tutup Menu">&times;</button>
       </div>
+
+      <div class="drawer-search-box">
+        <span class="drawer-search-icon">&#128269;</span>
+        <input type="text" id="drawer-search" placeholder="Search menu..." autocomplete="off" />
+      </div>
+
       <nav class="drawer-links" id="nav-tabs">
-        <button class="nav-btn active" data-tab="pos">Layar Kasir</button>
-        <button class="nav-btn" data-tab="products">Produk &amp; Stok</button>
-        <button class="nav-btn" data-tab="debts">Buku Kasbon</button>
-        <button class="nav-btn" data-tab="reports">Laporan Harian</button>
+        <button class="nav-btn active" data-tab="pos">
+          <span class="nav-ico">&#128722;</span>
+          <span class="nav-lbl">Layar Kasir</span>
+        </button>
+        <button class="nav-btn" data-tab="products">
+          <span class="nav-ico">&#128230;</span>
+          <span class="nav-lbl">Produk &amp; Stok</span>
+        </button>
+        <button class="nav-btn" data-tab="debts">
+          <span class="nav-ico">&#128101;</span>
+          <span class="nav-lbl">Buku Kasbon</span>
+        </button>
+        <button class="nav-btn" data-tab="reports" id="drawer-reports-btn">
+          <span class="nav-ico">&#128202;</span>
+          <span class="nav-lbl">Laporan</span>
+          <span class="nav-chev">&#9662;</span>
+        </button>
+        <div class="drawer-sublinks" id="drawer-report-sublinks">
+          <button class="drawer-sub-btn" data-report-jump="overview">Ringkasan &amp; Produk</button>
+          <button class="drawer-sub-btn" data-report-jump="finance">Pengeluaran &amp; Kulakan</button>
+          <button class="drawer-sub-btn" data-report-jump="stock">Stok Masuk &amp; Keluar</button>
+          <button class="drawer-sub-btn" data-report-jump="cashier">Kasir &amp; Selisih Kas</button>
+        </div>
+        <button class="nav-btn" id="btn-shift-status">
+          <span class="nav-ico">&#9881;</span>
+          <span class="nav-lbl" id="shift-label-text">Shift: Tutup</span>
+        </button>
+        <button class="nav-btn" id="btn-sync-cloud" style="display:none;">
+          <span class="nav-ico">&#9729;</span>
+          <span class="nav-lbl">Sinkronkan Cloud</span>
+        </button>
       </nav>
-      <div class="drawer-footer">
-        <div class="muted" id="drawer-user-info" style="margin-bottom:0.5rem;">Akun: Offline</div>
-        <button class="btn btn-outline btn-block" id="btn-shift-status" style="margin-bottom:0.45rem;">Shift: Tutup</button>
-        <button class="btn btn-outline btn-block" id="btn-sync-cloud" style="margin-bottom:0.45rem;display:none;">Sinkronkan Cloud</button>
-        <button class="btn btn-ghost-danger btn-block" id="btn-logout">Keluar (Logout)</button>
+
+      <div class="drawer-profile-bar">
+        <div class="drawer-avatar" id="drawer-avatar">W</div>
+        <div class="drawer-profile-info">
+          <div class="drawer-profile-name" id="drawer-user-info">Akun: Offline</div>
+          <div class="drawer-profile-sub">Kasir Warung</div>
+        </div>
+        <button class="drawer-logout-btn" id="btn-logout" title="Keluar (Logout)">&#x279C;</button>
       </div>
     </aside>
   </div>
@@ -798,9 +833,9 @@
 
   <div class="toast-container no-print" id="toast-container"></div>
 
-  <script src="./cloud_sync.js?v=20261206h"></script>
-  <script src="./local_db.js?v=20261206h"></script>
-  <script src="./app.js?v=20261206h"></script>
+  <script src="./cloud_sync.js?v=20261206i"></script>
+  <script src="./local_db.js?v=20261206i"></script>
+  <script src="./app.js?v=20261206i"></script>
 </body>
 
 </html>

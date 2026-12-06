@@ -182,41 +182,110 @@ body {
   background: rgba(255, 255, 255, 0.28);
 }
 
-/* ---------- DRAWER MENU ---------- */
+/* ---------- DRAWER MENU (MODERN HIJAU) ---------- */
 .drawer-backdrop {
   position: fixed;
   inset: 0;
   background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
   z-index: 60;
   display: flex;
 }
 
 .nav-drawer {
-  width: 260px;
+  position: relative;
+  width: 272px;
   background: var(--surface);
   height: 100%;
   display: flex;
   flex-direction: column;
-  box-shadow: 4px 0 20px rgba(0, 0, 0, 0.2);
+  box-shadow: 8px 0 30px rgba(0, 0, 0, 0.18);
+  overflow: hidden;
+  border-radius: 0 18px 18px 0;
 }
 
-.drawer-header {
-  background: var(--pos-blue);
-  color: #fff;
-  padding: 1rem;
+.drawer-wave {
+  position: absolute;
+  top: 72px;
+  right: -46px;
+  bottom: 42px;
+  width: 145px;
+  background: linear-gradient(180deg, rgba(0, 180, 148, 0.14) 0%, rgba(0, 168, 89, 0.18) 100%);
+  border-radius: 90px 0 0 90px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+[data-theme="dark"] .drawer-wave {
+  background: linear-gradient(180deg, rgba(16, 185, 129, 0.12) 0%, rgba(13, 148, 136, 0.16) 100%);
+}
+
+.drawer-brand-row {
+  position: relative;
+  z-index: 1;
+  padding: 1.1rem 1rem 0.75rem;
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 0.65rem;
 }
 
-.drawer-title {
-  font-weight: 700;
-  font-size: 1rem;
+.drawer-logo-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--pos-green) 0%, var(--pos-blue) 100%);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.95rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
 }
 
-.drawer-sub {
-  font-size: 0.75rem;
-  opacity: 0.85;
+.drawer-brand-text {
+  flex: 1;
+  font-weight: 800;
+  font-size: 1.05rem;
+  color: var(--text-strong);
+}
+
+.drawer-close-btn {
+  background: transparent;
+  border: none;
+  color: var(--muted);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.drawer-search-box {
+  position: relative;
+  z-index: 1;
+  margin: 0.2rem 0.95rem 0.75rem;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.42rem 0.7rem;
+}
+
+.drawer-search-icon {
+  font-size: 0.85rem;
+  opacity: 0.65;
+}
+
+.drawer-search-box input {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font-size: 0.84rem;
+  color: var(--text);
+}
+
+.drawer-search-box input:focus {
+  outline: none;
 }
 
 .btn-close-white {
@@ -229,37 +298,149 @@ body {
 }
 
 .drawer-links {
+  position: relative;
+  z-index: 1;
   flex: 1;
-  padding: 0.6rem;
+  padding: 0.25rem 0.85rem;
   display: flex;
   flex-direction: column;
-  gap: 0.25rem;
+  gap: 0.3rem;
+  overflow-y: auto;
 }
 
 .nav-btn {
-  border: none;
+  border: 1.5px solid transparent;
   background: transparent;
   text-align: left;
-  padding: 0.7rem 0.85rem;
-  border-radius: 6px;
+  padding: 0.65rem 0.8rem;
+  border-radius: 12px;
   font-weight: 600;
-  font-size: 0.9rem;
+  font-size: 0.88rem;
   color: var(--text);
   cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.nav-ico {
+  width: 20px;
+  text-align: center;
+  font-size: 0.95rem;
+}
+
+.nav-lbl {
+  flex: 1;
+}
+
+.nav-chev {
+  font-size: 0.75rem;
+  color: var(--muted);
 }
 
 .nav-btn:hover {
-  background: #f1f5f9;
+  background: rgba(0, 168, 89, 0.08);
 }
 
 .nav-btn.active {
-  background: #e0f2fe;
+  background: rgba(255, 255, 255, 0.88);
+  border-color: var(--pos-blue);
   color: var(--pos-blue-dark);
+  box-shadow: 0 3px 10px rgba(0, 168, 89, 0.12);
 }
 
-.drawer-footer {
-  padding: 0.85rem;
+[data-theme="dark"] .nav-btn.active {
+  background: rgba(6, 95, 70, 0.35);
+  border-color: #10b981;
+  color: #6ee7b7;
+}
+
+.drawer-sublinks {
+  display: flex;
+  flex-direction: column;
+  padding-left: 2.1rem;
+  gap: 0.15rem;
+  margin-bottom: 0.2rem;
+}
+
+.drawer-sublinks.collapsed {
+  display: none;
+}
+
+.drawer-sub-btn {
+  border: none;
+  background: transparent;
+  text-align: left;
+  padding: 0.35rem 0.5rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.drawer-sub-btn:hover {
+  color: var(--pos-blue);
+  background: rgba(0, 168, 89, 0.08);
+}
+
+.drawer-profile-bar {
+  position: relative;
+  z-index: 1;
+  padding: 0.75rem 0.95rem;
   border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  background: var(--surface);
+}
+
+.drawer-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--pos-green) 0%, var(--pos-blue) 100%);
+  color: #fff;
+  font-weight: 800;
+  font-size: 0.88rem;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.drawer-profile-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.drawer-profile-name {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text-strong);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.drawer-profile-sub {
+  font-size: 0.7rem;
+  color: var(--muted);
+}
+
+.drawer-logout-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.05rem;
+  cursor: pointer;
+  padding: 0.3rem 0.4rem;
+  border-radius: 6px;
+}
+
+.drawer-logout-btn:hover {
+  background: #fee2e2;
+  color: var(--danger);
 }
 
 /* ---------- SHELL & PANELS ---------- */
