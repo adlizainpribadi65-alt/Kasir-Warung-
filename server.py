@@ -7,7 +7,8 @@ from urllib.parse import parse_qs, urlparse
 
 import db
 
-STATIC_DIR = Path(__file__).parent / "static"
+STATIC_DIR = Path(__file__).parent
+ALLOWED_STATIC = {"index.html", "styles.css", "app.js", "local_db.js"}
 
 
 class WarungHandler(BaseHTTPRequestHandler):
@@ -34,9 +35,9 @@ class WarungHandler(BaseHTTPRequestHandler):
 
     def _serve_static(self, rel_path: str) -> None:
         clean = rel_path.lstrip("/") or "index.html"
-        target = (STATIC_DIR / clean).resolve()
-        if not str(target).startswith(str(STATIC_DIR.resolve())) or not target.is_file():
-            target = STATIC_DIR / "index.html"
+        if clean not in ALLOWED_STATIC:
+            clean = "index.html"
+        target = STATIC_DIR / clean
         mime_type, _ = mimetypes.guess_type(str(target))
         content = target.read_bytes()
         self.send_response(200)

@@ -26,14 +26,35 @@ function toast(msg, isError = false) {
   setTimeout(() => el.remove(), 3000);
 }
 
+const IS_STATIC_HOST =
+  window.location.hostname.endsWith("github.io") ||
+  window.location.protocol === "file:";
+
 async function api(url, options = {}) {
-  const res = await fetch(url, {
-    headers: { "Content-Type": "application/json" },
-    ...options,
-  });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || "Terjadi kesalahan");
-  return data;
+  if (IS_STATIC_HOST && typeof window.localApi === "function") {
+    return window.localApi(url, options);
+  }
+  try {
+    const res = await fetch(url, {
+      headers: { "Content-Type": "application/json" },
+      ...options,
+    });
+    const contentType = res.headers.get("content-type") || "";
+    if (!contentType.includes("application/json")) {
+      throw new Error("STATIC_FALLBACK");
+    }
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Terjadi kesalahan");
+    return data;
+  } catch (err) {
+    if (
+      typeof window.localApi === "function" &&
+      (err.message === "STATIC_FALLBACK" || err instanceof TypeError)
+    ) {
+      return window.localApi(url, options);
+    }
+    throw err;
+  }
 }
 
 function openModal(id) {
