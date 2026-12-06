@@ -1,0 +1,823 @@
+const state = {
+  categories: [],
+  products: [],
+  customers: [],
+  cart: [],
+  selectedCategory: "all",
+  paymentMethod: "cash",
+  activeShift: null,
+  heldCarts: JSON.parse(localStorage.getItem("warung_held_carts") || "[]"),
+};
+
+const fmtRp = (num) => "Rp " + Number(num || 0).toLocaleString("id-ID");
+
+const esc = (str) =>
+  String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+function toast(msg, isError = false) {
+  const el = document.createElement("div");
+  el.className = "toast" + (isError ? " error" : "");
+  el.textContent = msg;
+  document.getElementById("toast-container").appendChild(el);
+  setTimeout(() => el.remove(), 3000);
+}
+
+async function api(url, options = {}) {
+  const res = await fetch(url, {
+    headers: { "Content-Type": "application/json" },
+    ...options,
+  });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || "Terjadi kesalahan");
+  return data;
+}
+
+function openModal(id) {
+  document.getElementById(id).classList.remove("hidden");
+}
+
+function closeModal(id) {
+  document.getElementById(id).classList.add("hidden");
+}
+
+async function loadInitialData() {
+  const [categories, products, customers, shift] = await Promise.all([
+    api("/api/categories"),
+    api("/api/products"),
+    api("/api/customers"),
+    api("/api/shift"),
+  ]);
+  state.categories = categories;
+  state.products = products;
+  state.customers = customers;
+  state.activeShift = shift;
+
+  renderCategories();
+  renderPosProducts();
+  renderProductsTable();
+  renderCustomersTable();
+  renderShiftButton();
+  updateHoldBadge();
+  updateLowStockBadge();
+}
+
+function updateLowStockBadge() {
+  const lowCount = state.products.filter((p) => p.stock <= p.min_stock).length;
+  const badge = document.getElementById("low-stock-badge");
+  badge.textContent = lowCount;
+  badge.classList.toggle("hidden", lowCount === 0);
+}
+
+/* ---------- POS CATALOG & CART ---------- */
+function renderCategories() {
+  const wrap = document.getElementById("pos-categories");
+  const pills = [{ id: "all", name: "Semua" }, ...state.categories];
+  wrap.innerHTML = pills
+    .map(
+      (c) =>
+        `<button class="cat-pill ${String(state.selectedCategory) === String(c.id) ? "active" : ""}" data-cat="${c.id}">${esc(c.name)}</button>`
+    )
+    .join("");
+}
+
+function renderPosProducts() {
+  const q = document.getElementById("pos-search").value.trim().toLowerCase();
+  const filtered = state.products.filter((p) => {
+    const matchCat =
+      state.selectedCategory === "all" ||
+      String(p.category_id) === String(state.selectedCategory);
+    const matchQ =
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      (p.barcode && p.barcode.toLowerCase().includes(q));
+    return matchCat && matchQ;
+  });
+
+  const grid = document.getElementById("pos-product-grid");
+  if (!filtered.length) {
+    grid.innerHTML = `<div class="muted">Tidak ada produk yang cocok.</div>`;
+    return;
+  }
+
+  grid.innerHTML = filtered
+    .map((p) => {
+      const isLow = p.stock <= p.min_stock;
+      return `
+        <button class="product-card ${p.stock <= 0 ? "out-of-stock" : ""}" data-add-prod="${p.id}">
+          <div>
+            <div class="prod-cat">${esc(p.category_name)}</div>
+            <div class="prod-name">${esc(p.name)}</div>
+          </div>
+          <div class="prod-bottom">
+            <span class="prod-price">${fmtRp(p.sell_price)}</span>
+            <span class="prod-stock ${isLow ? "low" : ""}">${p.stock} ${esc(p.unit)}</span>
+          </div>
+        </button>
+      `;
+    })
+    .join("");
+}
+
+function addToCart(product) {
+  const existing = state.cart.find((item) => item.product_id === product.id);
+  if (existing) {
+    existing.qty += 1;
+  } else {
+    state.cart.push({
+      product_id: product.id,
+      product_name: product.name,
+      sell_price: product.sell_price,
+      cost_price: product.cost_price,
+      qty: 1,
+    });
+  }
+  renderCart();
+}
+
+function addManualToCart(name, price, qty) {
+  state.cart.push({
+    product_id: null,
+    product_name: name,
+    sell_price: Number(price),
+    cost_price: 0,
+    qty: Number(qty),
+  });
+  renderCart();
+}
+
+function getCartTotals() {
+  const subtotal = state.cart.reduce(
+    (sum, item) => sum + Math.round(item.qty * item.sell_price),
+    0
+  );
+  const discount = Math.max(
+    0,
+    Number(document.getElementById("cart-discount").value || 0)
+  );
+  const total = Math.max(0, subtotal - discount);
+  return { subtotal, discount, total };
+}
+
+function renderCart() {
+  const container = document.getElementById("cart-items");
+  const { subtotal, total } = getCartTotals();
+
+  if (!state.cart.length) {
+    container.innerHTML = `<div class="cart-empty">Belum ada barang di keranjang.<br/>Klik produk di sebelah kiri untuk menambahkan.</div>`;
+  } else {
+    container.innerHTML = state.cart
+      .map(
+        (item, idx) => `
+      <div class="cart-item">
+        <div class="cart-item-info">
+          <div class="cart-item-name">${esc(item.product_name)}</div>
+          <div class="cart-item-price">${fmtRp(item.sell_price)}</div>
+        </div>
+        <div class="cart-qty-ctrl">
+          <button class="qty-btn" data-qty-idx="${idx}" data-delta="-1">-</button>
+          <span class="qty-val">${item.qty}</span>
+          <button class="qty-btn" data-qty-idx="${idx}" data-delta="1">+</button>
+        </div>
+        <div class="cart-item-sub">${fmtRp(Math.round(item.qty * item.sell_price))}</div>
+      </div>
+    `
+      )
+      .join("");
+  }
+
+  document.getElementById("cart-subtotal").textContent = fmtRp(subtotal);
+  document.getElementById("cart-total").textContent = fmtRp(total);
+  document.getElementById("btn-checkout").disabled = state.cart.length === 0;
+
+  const itemCount = state.cart.reduce((s, i) => s + i.qty, 0);
+  document.getElementById("mobile-item-count").textContent = itemCount;
+  document.getElementById("mobile-cart-total").textContent = fmtRp(total);
+}
+
+function updateHoldBadge() {
+  const btn = document.getElementById("btn-recall-hold");
+  document.getElementById("hold-count").textContent = state.heldCarts.length;
+  btn.classList.toggle("hidden", state.heldCarts.length === 0);
+}
+
+/* ---------- CHECKOUT & RECEIPT ---------- */
+function openCheckoutModal() {
+  if (!state.cart.length) return;
+  const { total } = getCartTotals();
+  document.getElementById("pay-total-display").textContent = fmtRp(total);
+  document.getElementById("pay-cash-input").value = total;
+  updateChangeDisplay();
+
+  const custSelect = document.getElementById("pay-customer-select");
+  custSelect.innerHTML = state.customers
+    .map(
+      (c) =>
+        `<option value="${c.id}">${esc(c.name)} (Kasbon: ${fmtRp(c.total_debt)})</option>`
+    )
+    .join("");
+
+  setPaymentMethod("cash");
+  openModal("modal-checkout");
+  setTimeout(() => document.getElementById("pay-cash-input").focus(), 50);
+}
+
+function setPaymentMethod(method) {
+  state.paymentMethod = method;
+  document.querySelectorAll(".pay-tab").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.method === method);
+  });
+  document.getElementById("pay-cash-section").classList.toggle("hidden", method !== "cash");
+  document.getElementById("pay-qris-section").classList.toggle("hidden", method !== "qris");
+  document.getElementById("pay-debt-section").classList.toggle("hidden", method !== "debt");
+}
+
+function updateChangeDisplay() {
+  const { total } = getCartTotals();
+  const received = Number(document.getElementById("pay-cash-input").value || 0);
+  const change = received - total;
+  const el = document.getElementById("pay-change-display");
+  el.textContent = change >= 0 ? fmtRp(change) : "Kurang " + fmtRp(Math.abs(change));
+  el.style.color = change >= 0 ? "var(--primary)" : "var(--danger)";
+}
+
+async function confirmPayment() {
+  const { discount, total } = getCartTotals();
+  const method = state.paymentMethod;
+  const cashReceived = Number(document.getElementById("pay-cash-input").value || 0);
+  const customerId = document.getElementById("pay-customer-select").value || null;
+
+  if (method === "cash" && cashReceived < total) {
+    toast("Uang tunai masih kurang!", true);
+    return;
+  }
+
+  try {
+    const tx = await api("/api/transactions", {
+      method: "POST",
+      body: JSON.stringify({
+        items: state.cart,
+        discount,
+        payment_method: method,
+        cash_received: cashReceived,
+        customer_id: method === "debt" ? Number(customerId) : null,
+      }),
+    });
+
+    state.cart = [];
+    document.getElementById("cart-discount").value = 0;
+    renderCart();
+    closeModal("modal-checkout");
+    document.getElementById("pos-cart-panel").classList.remove("mobile-open");
+    toast("Transaksi berhasil disimpan!");
+
+    await loadInitialData();
+    showReceipt(tx);
+  } catch (err) {
+    toast(err.message, true);
+  }
+}
+
+function showReceipt(tx) {
+  const methodLabel =
+    tx.payment_method === "cash"
+      ? "TUNAI"
+      : tx.payment_method === "qris"
+      ? "QRIS/TRANSFER"
+      : "KASBON";
+
+  const itemsHtml = tx.items
+    .map(
+      (i) => `
+      <div>${esc(i.product_name)}</div>
+      <div class="receipt-row">
+        <span>${i.qty} x ${fmtRp(i.sell_price)}</span>
+        <span>${fmtRp(i.subtotal)}</span>
+      </div>`
+    )
+    .join("");
+
+  document.getElementById("receipt-paper").innerHTML = `
+    <div class="receipt-center">
+      <strong>WARUNG BERKAH POS</strong><br/>
+      <span>Nota: ${esc(tx.invoice_no)}</span><br/>
+      <span>${esc(tx.created_at.replace("T", " "))}</span>
+    </div>
+    <div class="receipt-divider"></div>
+    ${itemsHtml}
+    <div class="receipt-divider"></div>
+    <div class="receipt-row"><span>Subtotal</span><span>${fmtRp(tx.total_amount)}</span></div>
+    ${tx.discount > 0 ? `<div class="receipt-row"><span>Diskon</span><span>-${fmtRp(tx.discount)}</span></div>` : ""}
+    <div class="receipt-row"><strong>TOTAL</strong><strong>${fmtRp(tx.final_amount)}</strong></div>
+    <div class="receipt-row"><span>Bayar (${methodLabel})</span><span>${fmtRp(tx.cash_received)}</span></div>
+    ${tx.payment_method === "cash" ? `<div class="receipt-row"><span>Kembali</span><span>${fmtRp(tx.change_amount)}</span></div>` : ""}
+    ${tx.customer_name ? `<div class="receipt-row"><span>Pelanggan</span><span>${esc(tx.customer_name)}</span></div>` : ""}
+    <div class="receipt-divider"></div>
+    <div class="receipt-center">Terima kasih sudah berbelanja!</div>
+  `;
+
+  const lines = [
+    `*WARUNG BERKAH*`,
+    `Nota: ${tx.invoice_no}`,
+    ...tx.items.map((i) => `- ${i.product_name} (${i.qty}x) = ${fmtRp(i.subtotal)}`),
+    `Total: *${fmtRp(tx.final_amount)}* (${methodLabel})`,
+    `Terima kasih!`,
+  ].join("\n");
+  const phone = tx.customer_phone ? tx.customer_phone.replace(/\D/g, "") : "";
+  const waUrl = phone
+    ? `https://wa.me/${phone}?text=${encodeURIComponent(lines)}`
+    : `https://wa.me/?text=${encodeURIComponent(lines)}`;
+  document.getElementById("btn-wa-receipt").href = waUrl;
+
+  openModal("modal-receipt");
+}
+
+/* ---------- PRODUCTS & STOCK ---------- */
+function renderProductsTable() {
+  const q = document.getElementById("prod-search").value.trim().toLowerCase();
+  const onlyLow = document.getElementById("prod-filter-low").checked;
+
+  const list = state.products.filter((p) => {
+    const matchQ =
+      !q ||
+      p.name.toLowerCase().includes(q) ||
+      (p.barcode && p.barcode.toLowerCase().includes(q));
+    const matchLow = !onlyLow || p.stock <= p.min_stock;
+    return matchQ && matchLow;
+  });
+
+  document.getElementById("products-tbody").innerHTML = list
+    .map(
+      (p) => `
+    <tr>
+      <td>
+        <strong>${esc(p.name)}</strong>
+        <div class="muted">${esc(p.barcode || "-")}</div>
+      </td>
+      <td>${esc(p.category_name)}</td>
+      <td class="num">${fmtRp(p.cost_price)}</td>
+      <td class="num"><strong>${fmtRp(p.sell_price)}</strong></td>
+      <td class="num">
+        <span class="prod-stock ${p.stock <= p.min_stock ? "low" : ""}">
+          ${p.stock} ${esc(p.unit)}
+        </span>
+      </td>
+      <td class="actions">
+        <button class="btn btn-xs btn-outline" data-stock-id="${p.id}">Atur Stok</button>
+        <button class="btn btn-xs btn-outline" data-edit-prod="${p.id}">Edit</button>
+      </td>
+    </tr>
+  `
+    )
+    .join("");
+}
+
+function openProductModal(product = null) {
+  const catSelect = document.getElementById("pf-category");
+  catSelect.innerHTML = state.categories
+    .map((c) => `<option value="${c.id}">${esc(c.name)}</option>`)
+    .join("");
+
+  document.getElementById("modal-product-title").textContent = product
+    ? "Edit Produk"
+    : "Tambah Produk";
+  document.getElementById("pf-id").value = product ? product.id : "";
+  document.getElementById("pf-name").value = product ? product.name : "";
+  document.getElementById("pf-barcode").value = product ? product.barcode : "";
+  document.getElementById("pf-category").value = product?.category_id || (state.categories[0]?.id ?? "");
+  document.getElementById("pf-unit").value = product ? product.unit : "pcs";
+  document.getElementById("pf-cost").value = product ? product.cost_price : 0;
+  document.getElementById("pf-sell").value = product ? product.sell_price : 0;
+  document.getElementById("pf-stock").value = product ? product.stock : 0;
+  document.getElementById("pf-min-stock").value = product ? product.min_stock : 5;
+  openModal("modal-product");
+}
+
+/* ---------- CUSTOMERS / KASBON ---------- */
+function renderCustomersTable() {
+  const totalAll = state.customers.reduce((s, c) => s + Number(c.total_debt), 0);
+  document.getElementById("debts-total-all").textContent = fmtRp(totalAll);
+
+  document.getElementById("customers-tbody").innerHTML = state.customers
+    .map((c) => {
+      const waText = encodeURIComponent(
+        `Halo ${c.name}, izin mengingatkan saldo kasbon di Warung Berkah saat ini sebesar ${fmtRp(c.total_debt)}. Terima kasih.`
+      );
+      const cleanPhone = (c.phone || "").replace(/\D/g, "");
+      const waBtn =
+        c.total_debt > 0 && cleanPhone
+          ? `<a class="btn btn-xs btn-outline" href="https://wa.me/${cleanPhone}?text=${waText}" target="_blank" rel="noopener">Ingatkan WA</a>`
+          : "";
+      return `
+      <tr>
+        <td><strong>${esc(c.name)}</strong></td>
+        <td>${esc(c.phone || "-")}</td>
+        <td class="num"><strong>${fmtRp(c.total_debt)}</strong></td>
+        <td class="actions">
+          ${waBtn}
+          <button class="btn btn-xs btn-primary" data-pay-debt="${c.id}" ${c.total_debt <= 0 ? "disabled" : ""}>Bayar</button>
+        </td>
+      </tr>
+    `;
+    })
+    .join("");
+}
+
+/* ---------- REPORTS & SHIFT ---------- */
+async function loadReports() {
+  const dateInput = document.getElementById("report-date");
+  if (!dateInput.value) {
+    dateInput.value = new Date().toISOString().slice(0, 10);
+  }
+  const dateStr = dateInput.value;
+  const [rep, txs] = await Promise.all([
+    api(`/api/reports/daily?date=${dateStr}`),
+    api(`/api/transactions?date=${dateStr}`),
+  ]);
+
+  document.getElementById("rep-omzet").textContent = fmtRp(rep.total_omzet);
+  document.getElementById("rep-tx-count").textContent = `${rep.tx_count} transaksi`;
+  document.getElementById("rep-profit").textContent = fmtRp(rep.gross_profit);
+  document.getElementById("rep-methods").textContent = `${fmtRp(rep.total_cash)} / ${fmtRp(rep.total_qris)} / ${fmtRp(rep.total_debt)}`;
+
+  document.getElementById("rep-best-sellers").innerHTML = rep.best_sellers.length
+    ? rep.best_sellers
+        .map((b) => `<li><span>${esc(b.product_name)}</span><strong>${b.total_qty}</strong></li>`)
+        .join("")
+    : `<li class="muted">Belum ada penjualan</li>`;
+
+  document.getElementById("transactions-tbody").innerHTML = txs.length
+    ? txs
+        .map(
+          (t) => `
+        <tr>
+          <td><strong>${esc(t.invoice_no)}</strong></td>
+          <td>${esc(t.created_at.slice(11, 16))}</td>
+          <td>${esc(t.payment_method.toUpperCase())}</td>
+          <td>${esc(t.customer_name || "Umum")}</td>
+          <td class="num"><strong>${fmtRp(t.final_amount)}</strong></td>
+          <td class="actions">
+            <button class="btn btn-xs btn-outline" data-view-tx="${t.id}">Lihat Struk</button>
+          </td>
+        </tr>`
+        )
+        .join("")
+    : `<tr><td colspan="6" class="muted">Belum ada transaksi pada tanggal ini.</td></tr>`;
+}
+
+function renderShiftButton() {
+  const btn = document.getElementById("btn-shift-status");
+  if (state.activeShift) {
+    btn.textContent = "Shift: Buka (Tutup Kasir)";
+  } else {
+    btn.textContent = "Shift: Tutup (Buka Kasir)";
+  }
+}
+
+async function openShiftModal() {
+  state.activeShift = await api("/api/shift");
+  renderShiftButton();
+  const body = document.getElementById("shift-modal-body");
+  const title = document.getElementById("shift-modal-title");
+  const submit = document.getElementById("btn-shift-submit");
+
+  if (!state.activeShift) {
+    title.textContent = "Buka Shift Kasir";
+    submit.textContent = "Buka Kasir";
+    body.innerHTML = `
+      <div>
+        <label class="field-label">Modal Awal Laci (Rp)</label>
+        <input type="number" id="shift-cash-input" min="0" value="100000" required />
+      </div>
+      <div>
+        <label class="field-label">Catatan</label>
+        <input type="text" id="shift-note-input" placeholder="Shift Pagi / Kasir 1" />
+      </div>
+    `;
+  } else {
+    title.textContent = "Tutup Shift Kasir";
+    submit.textContent = "Tutup Kasir";
+    body.innerHTML = `
+      <div class="info-box">
+        <div>Modal Awal: <strong>${fmtRp(state.activeShift.opening_cash)}</strong></div>
+        <div>Penjualan Tunai: <strong>${fmtRp(state.activeShift.cash_sales)}</strong></div>
+        <div>Seharusnya di Laci: <strong>${fmtRp(state.activeShift.expected_cash)}</strong></div>
+      </div>
+      <div>
+        <label class="field-label">Uang Fisik Aktual di Laci (Rp)</label>
+        <input type="number" id="shift-cash-input" min="0" value="${state.activeShift.expected_cash}" required />
+      </div>
+      <div>
+        <label class="field-label">Catatan Selisih</label>
+        <input type="text" id="shift-note-input" placeholder="Sesuai / keterangan selisih" />
+      </div>
+    `;
+  }
+  openModal("modal-shift");
+}
+
+/* ---------- EVENT WIRING ---------- */
+document.addEventListener("DOMContentLoaded", () => {
+  loadInitialData().catch((err) => toast(err.message, true));
+
+  // Navigation tabs
+  document.getElementById("nav-tabs").addEventListener("click", (e) => {
+    const btn = e.target.closest(".nav-btn");
+    if (!btn) return;
+    const tab = btn.dataset.tab;
+    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b === btn));
+    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
+    if (tab === "reports") loadReports();
+  });
+
+  // Close modal buttons
+  document.querySelectorAll("[data-close]").forEach((btn) => {
+    btn.addEventListener("click", () => closeModal(btn.dataset.close));
+  });
+
+  // POS search & Enter barcode shortcut
+  const searchInput = document.getElementById("pos-search");
+  searchInput.addEventListener("input", renderPosProducts);
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const q = searchInput.value.trim().toLowerCase();
+      if (!q) return;
+      const exact = state.products.find((p) => p.barcode && p.barcode.toLowerCase() === q);
+      if (exact) {
+        addToCart(exact);
+        searchInput.value = "";
+        renderPosProducts();
+      }
+    }
+  });
+
+  // Category filter
+  document.getElementById("pos-categories").addEventListener("click", (e) => {
+    const pill = e.target.closest(".cat-pill");
+    if (!pill) return;
+    state.selectedCategory = pill.dataset.cat;
+    renderCategories();
+    renderPosProducts();
+  });
+
+  // Click product card -> add to cart
+  document.getElementById("pos-product-grid").addEventListener("click", (e) => {
+    const card = e.target.closest("[data-add-prod]");
+    if (!card) return;
+    const prod = state.products.find((p) => p.id === Number(card.dataset.addProd));
+    if (prod) addToCart(prod);
+  });
+
+  // Cart qty controls
+  document.getElementById("cart-items").addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-qty-idx]");
+    if (!btn) return;
+    const idx = Number(btn.dataset.qtyIdx);
+    const delta = Number(btn.dataset.delta);
+    state.cart[idx].qty += delta;
+    if (state.cart[idx].qty <= 0) state.cart.splice(idx, 1);
+    renderCart();
+  });
+
+  document.getElementById("cart-discount").addEventListener("input", renderCart);
+  document.getElementById("btn-clear-cart").addEventListener("click", () => {
+    state.cart = [];
+    document.getElementById("cart-discount").value = 0;
+    renderCart();
+  });
+
+  // Hold & recall cart
+  document.getElementById("btn-hold-cart").addEventListener("click", () => {
+    if (!state.cart.length) return;
+    state.heldCarts.push([...state.cart]);
+    localStorage.setItem("warung_held_carts", JSON.stringify(state.heldCarts));
+    state.cart = [];
+    renderCart();
+    updateHoldBadge();
+    toast("Pesanan ditahan sementara.");
+  });
+
+  document.getElementById("btn-recall-hold").addEventListener("click", () => {
+    if (!state.heldCarts.length) return;
+    state.cart = state.heldCarts.pop();
+    localStorage.setItem("warung_held_carts", JSON.stringify(state.heldCarts));
+    renderCart();
+    updateHoldBadge();
+  });
+
+  // Mobile cart toggle
+  document.getElementById("btn-mobile-open-cart").addEventListener("click", () => {
+    document.getElementById("pos-cart-panel").classList.toggle("mobile-open");
+  });
+
+  // Manual item modal
+  document.getElementById("btn-manual-item").addEventListener("click", () => openModal("modal-manual"));
+  document.getElementById("form-manual").addEventListener("submit", (e) => {
+    e.preventDefault();
+    addManualToCart(
+      document.getElementById("mf-name").value,
+      document.getElementById("mf-price").value,
+      document.getElementById("mf-qty").value
+    );
+    e.target.reset();
+    document.getElementById("mf-qty").value = 1;
+    closeModal("modal-manual");
+  });
+
+  // Checkout modal
+  document.getElementById("btn-checkout").addEventListener("click", openCheckoutModal);
+  document.getElementById("pay-methods").addEventListener("click", (e) => {
+    const tab = e.target.closest(".pay-tab");
+    if (tab) setPaymentMethod(tab.dataset.method);
+  });
+  document.getElementById("pay-cash-input").addEventListener("input", updateChangeDisplay);
+  document.getElementById("btn-exact-cash").addEventListener("click", () => {
+    document.getElementById("pay-cash-input").value = getCartTotals().total;
+    updateChangeDisplay();
+  });
+  document.querySelectorAll(".quick-cash").forEach((b) => {
+    b.addEventListener("click", () => {
+      document.getElementById("pay-cash-input").value = b.dataset.amt;
+      updateChangeDisplay();
+    });
+  });
+  document.getElementById("btn-confirm-pay").addEventListener("click", confirmPayment);
+  document.getElementById("btn-print-receipt").addEventListener("click", () => window.print());
+
+  // Products tab
+  document.getElementById("prod-search").addEventListener("input", renderProductsTable);
+  document.getElementById("prod-filter-low").addEventListener("change", renderProductsTable);
+  document.getElementById("btn-add-product").addEventListener("click", () => openProductModal(null));
+
+  document.getElementById("products-tbody").addEventListener("click", (e) => {
+    const editBtn = e.target.closest("[data-edit-prod]");
+    if (editBtn) {
+      const prod = state.products.find((p) => p.id === Number(editBtn.dataset.editProd));
+      if (prod) openProductModal(prod);
+      return;
+    }
+    const stockBtn = e.target.closest("[data-stock-id]");
+    if (stockBtn) {
+      const prod = state.products.find((p) => p.id === Number(stockBtn.dataset.stockId));
+      if (prod) {
+        document.getElementById("sf-product-id").value = prod.id;
+        document.getElementById("sf-product-name").textContent = `${prod.name} (Stok sekarang: ${prod.stock} ${prod.unit})`;
+        document.getElementById("sf-delta").value = "";
+        document.getElementById("sf-note").value = "";
+        openModal("modal-stock");
+      }
+    }
+  });
+
+  document.getElementById("form-product").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/products", {
+        method: "POST",
+        body: JSON.stringify({
+          id: document.getElementById("pf-id").value || null,
+          name: document.getElementById("pf-name").value,
+          barcode: document.getElementById("pf-barcode").value,
+          category_id: Number(document.getElementById("pf-category").value) || null,
+          unit: document.getElementById("pf-unit").value,
+          cost_price: Number(document.getElementById("pf-cost").value),
+          sell_price: Number(document.getElementById("pf-sell").value),
+          stock: Number(document.getElementById("pf-stock").value),
+          min_stock: Number(document.getElementById("pf-min-stock").value),
+        }),
+      });
+      closeModal("modal-product");
+      toast("Produk disimpan.");
+      await loadInitialData();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  document.getElementById("form-stock").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/products/stock", {
+        method: "POST",
+        body: JSON.stringify({
+          product_id: Number(document.getElementById("sf-product-id").value),
+          delta: Number(document.getElementById("sf-delta").value),
+          note: document.getElementById("sf-note").value,
+        }),
+      });
+      closeModal("modal-stock");
+      toast("Stok diperbarui.");
+      await loadInitialData();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // Customers / Debts tab
+  document.getElementById("btn-add-customer").addEventListener("click", () => openModal("modal-customer"));
+  document.getElementById("form-customer").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/customers", {
+        method: "POST",
+        body: JSON.stringify({
+          name: document.getElementById("cf-name").value,
+          phone: document.getElementById("cf-phone").value,
+        }),
+      });
+      e.target.reset();
+      closeModal("modal-customer");
+      toast("Pelanggan ditambahkan.");
+      await loadInitialData();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  document.getElementById("customers-tbody").addEventListener("click", (e) => {
+    const payBtn = e.target.closest("[data-pay-debt]");
+    if (!payBtn) return;
+    const cust = state.customers.find((c) => c.id === Number(payBtn.dataset.payDebt));
+    if (!cust) return;
+    document.getElementById("df-customer-id").value = cust.id;
+    document.getElementById("df-customer-info").innerHTML = `<strong>${esc(cust.name)}</strong> — Sisa Kasbon: <strong>${fmtRp(cust.total_debt)}</strong>`;
+    document.getElementById("df-amount").value = cust.total_debt;
+    document.getElementById("df-note").value = "";
+    openModal("modal-pay-debt");
+  });
+
+  document.getElementById("form-pay-debt").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await api("/api/customers/pay", {
+        method: "POST",
+        body: JSON.stringify({
+          customer_id: Number(document.getElementById("df-customer-id").value),
+          amount: Number(document.getElementById("df-amount").value),
+          note: document.getElementById("df-note").value,
+        }),
+      });
+      closeModal("modal-pay-debt");
+      toast("Pembayaran kasbon dicatat.");
+      await loadInitialData();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // Reports & receipt lookup
+  document.getElementById("btn-refresh-report").addEventListener("click", loadReports);
+  document.getElementById("report-date").addEventListener("change", loadReports);
+  document.getElementById("transactions-tbody").addEventListener("click", async (e) => {
+    const btn = e.target.closest("[data-view-tx]");
+    if (!btn) return;
+    try {
+      const tx = await api(`/api/transactions/${btn.dataset.viewTx}`);
+      showReceipt(tx);
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // Shift management
+  document.getElementById("btn-shift-status").addEventListener("click", openShiftModal);
+  document.getElementById("form-shift").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const cashVal = Number(document.getElementById("shift-cash-input").value || 0);
+      const noteVal = document.getElementById("shift-note-input").value;
+      if (!state.activeShift) {
+        await api("/api/shift/open", {
+          method: "POST",
+          body: JSON.stringify({ opening_cash: cashVal, note: noteVal }),
+        });
+        toast("Shift kasir dibuka.");
+      } else {
+        await api("/api/shift/close", {
+          method: "POST",
+          body: JSON.stringify({ actual_cash: cashVal, note: noteVal }),
+        });
+        toast("Shift kasir ditutup.");
+      }
+      closeModal("modal-shift");
+      state.activeShift = await api("/api/shift");
+      renderShiftButton();
+    } catch (err) {
+      toast(err.message, true);
+    }
+  });
+
+  // Global keyboard shortcuts
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "/" && document.activeElement.tagName !== "INPUT") {
+      e.preventDefault();
+      searchInput.focus();
+    } else if (e.key === "F9" && state.cart.length > 0) {
+      e.preventDefault();
+      openCheckoutModal();
+    }
+  });
+});

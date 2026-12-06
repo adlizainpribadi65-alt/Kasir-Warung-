@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Kasir Warung POS</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="brand">
+      <div class="brand-icon">W</div>
+      <div>
+        <div class="brand-name">Warung Berkah POS</div>
+        <div class="brand-sub">Kasir Cepat &amp; Pembukuan</div>
+      </div>
+    </div>
+
+    <nav class="nav-tabs" id="nav-tabs">
+      <button class="nav-btn active" data-tab="pos">Kasir</button>
+      <button class="nav-btn" data-tab="products">
+        Produk &amp; Stok <span class="badge-warn hidden" id="low-stock-badge">0</span>
+      </button>
+      <button class="nav-btn" data-tab="debts">Kasbon</button>
+      <button class="nav-btn" data-tab="reports">Laporan</button>
+    </nav>
+
+    <div class="topbar-actions">
+      <button class="btn btn-outline btn-sm" id="btn-shift-status">Shift: Tutup</button>
+    </div>
+  </header>
+
+  <main class="main-container no-print">
+    <!-- TAB 1: KASIR (POS) -->
+    <section id="tab-pos" class="tab-panel active">
+      <div class="pos-layout">
+        <div class="pos-catalog">
+          <div class="search-bar-row">
+            <div class="search-input-wrap">
+              <input
+                type="text"
+                id="pos-search"
+                placeholder="Cari barang atau scan barcode (tekan / )..."
+                autocomplete="off"
+              />
+            </div>
+            <button class="btn btn-outline" id="btn-manual-item">+ Item Manual</button>
+          </div>
+
+          <div class="category-pills" id="pos-categories"></div>
+          <div class="product-grid" id="pos-product-grid"></div>
+        </div>
+
+        <aside class="pos-cart" id="pos-cart-panel">
+          <div class="cart-header">
+            <h3>Keranjang</h3>
+            <div class="cart-header-actions">
+              <button class="btn btn-xs btn-outline hidden" id="btn-recall-hold">Panggil (<span id="hold-count">0</span>)</button>
+              <button class="btn btn-xs btn-outline" id="btn-hold-cart">Tahan</button>
+              <button class="btn btn-xs btn-ghost-danger" id="btn-clear-cart">Kosongkan</button>
+            </div>
+          </div>
+
+          <div class="cart-items" id="cart-items"></div>
+
+          <div class="cart-footer">
+            <div class="cart-summary-row">
+              <span>Subtotal</span>
+              <span id="cart-subtotal">Rp 0</span>
+            </div>
+            <div class="cart-summary-row">
+              <label for="cart-discount">Diskon (Rp)</label>
+              <input type="number" id="cart-discount" min="0" value="0" class="input-inline-num" />
+            </div>
+            <div class="cart-summary-row total">
+              <span>Total Bayar</span>
+              <span id="cart-total">Rp 0</span>
+            </div>
+            <button class="btn btn-primary btn-lg btn-block" id="btn-checkout" disabled>
+              BAYAR (F9)
+            </button>
+          </div>
+        </aside>
+      </div>
+
+      <div class="mobile-cart-bar hidden" id="mobile-cart-bar">
+        <div>
+          <div class="mobile-cart-count"><span id="mobile-item-count">0</span> item</div>
+          <div class="mobile-cart-total" id="mobile-cart-total">Rp 0</div>
+        </div>
+        <button class="btn btn-primary" id="btn-mobile-open-cart">Lihat Keranjang</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: PRODUK & STOK -->
+    <section id="tab-products" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Daftar Produk &amp; Stok</h2>
+          <p class="muted">Kelola harga modal, harga jual, dan stok barang warung.</p>
+        </div>
+        <div class="panel-actions">
+          <input type="text" id="prod-search" placeholder="Cari produk..." class="input-sm" />
+          <label class="checkbox-label">
+            <input type="checkbox" id="prod-filter-low" /> Stok Menipis Saja
+          </label>
+          <button class="btn btn-primary" id="btn-add-product">+ Tambah Produk</button>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Produk</th>
+              <th>Kategori</th>
+              <th class="num">Modal (HPP)</th>
+              <th class="num">Harga Jual</th>
+              <th class="num">Stok</th>
+              <th class="actions">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="products-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: KASBON (PIUTANG) -->
+    <section id="tab-debts" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Buku Kasbon Pelanggan</h2>
+          <p class="muted">Catat hutang belanja pelanggan, cicilan, dan pengingat WhatsApp.</p>
+        </div>
+        <div class="panel-actions">
+          <div class="stat-pill">Total Piutang: <strong id="debts-total-all">Rp 0</strong></div>
+          <button class="btn btn-primary" id="btn-add-customer">+ Pelanggan Baru</button>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Nama Pelanggan</th>
+              <th>No. WhatsApp</th>
+              <th class="num">Total Kasbon</th>
+              <th class="actions">Aksi</th>
+            </tr>
+          </thead>
+          <tbody id="customers-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 4: LAPORAN & RIWAYAT -->
+    <section id="tab-reports" class="tab-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Laporan Harian &amp; Riwayat Transaksi</h2>
+          <p class="muted">Ringkasan omzet, estimasi laba kotor, dan rincian pembayaran.</p>
+        </div>
+        <div class="panel-actions">
+          <input type="date" id="report-date" class="input-sm" />
+          <button class="btn btn-outline" id="btn-refresh-report">Muat Ulang</button>
+        </div>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <div class="kpi-label">Total Omzet</div>
+          <div class="kpi-value" id="rep-omzet">Rp 0</div>
+          <div class="kpi-sub" id="rep-tx-count">0 transaksi</div>
+        </div>
+        <div class="kpi-card highlight">
+          <div class="kpi-label">Estimasi Laba Kotor</div>
+          <div class="kpi-value" id="rep-profit">Rp 0</div>
+          <div class="kpi-sub">Selisih jual &amp; modal</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Tunai / QRIS / Kasbon</div>
+          <div class="kpi-value-sm" id="rep-methods">Rp 0 / Rp 0 / Rp 0</div>
+          <div class="kpi-sub">Rincian metode bayar</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Produk Terlaris</div>
+          <ul class="best-seller-list" id="rep-best-sellers"></ul>
+        </div>
+      </div>
+
+      <div class="table-card">
+        <h3 class="card-title">Riwayat Transaksi</h3>
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>No. Nota</th>
+              <th>Waktu</th>
+              <th>Metode</th>
+              <th>Pelanggan</th>
+              <th class="num">Total</th>
+              <th class="actions">Nota</th>
+            </tr>
+          </thead>
+          <tbody id="transactions-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL PEMBAYARAN -->
+  <div class="modal-backdrop hidden" id="modal-checkout">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Pembayaran</h3>
+        <button class="btn-close" data-close="modal-checkout">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="pay-total-box">
+          <span>Total Tagihan</span>
+          <strong id="pay-total-display">Rp 0</strong>
+        </div>
+
+        <div class="pay-methods" id="pay-methods">
+          <button class="pay-tab active" data-method="cash">Tunai</button>
+          <button class="pay-tab" data-method="qris">QRIS / Transfer</button>
+          <button class="pay-tab" data-method="debt">Kasbon</button>
+        </div>
+
+        <div id="pay-cash-section">
+          <label class="field-label">Uang Diterima (Rp)</label>
+          <input type="number" id="pay-cash-input" class="input-lg" min="0" />
+          <div class="quick-cash-grid">
+            <button type="button" class="btn btn-outline btn-sm" id="btn-exact-cash">Uang Pas</button>
+            <button type="button" class="btn btn-outline btn-sm quick-cash" data-amt="5000">5.000</button>
+            <button type="button" class="btn btn-outline btn-sm quick-cash" data-amt="10000">10.000</button>
+            <button type="button" class="btn btn-outline btn-sm quick-cash" data-amt="20000">20.000</button>
+            <button type="button" class="btn btn-outline btn-sm quick-cash" data-amt="50000">50.000</button>
+            <button type="button" class="btn btn-outline btn-sm quick-cash" data-amt="100000">100.000</button>
+          </div>
+          <div class="change-box">
+            <span>Kembalian</span>
+            <strong id="pay-change-display">Rp 0</strong>
+          </div>
+        </div>
+
+        <div id="pay-qris-section" class="hidden">
+          <div class="info-box">
+            Pastikan pelanggan sudah menyelesaikan pembayaran QRIS atau Transfer sebelum menekan tombol konfirmasi.
+          </div>
+        </div>
+
+        <div id="pay-debt-section" class="hidden">
+          <label class="field-label">Pilih Pelanggan</label>
+          <select id="pay-customer-select" class="input-md"></select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" data-close="modal-checkout">Batal</button>
+        <button class="btn btn-primary btn-lg" id="btn-confirm-pay">Selesaikan Transaksi</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL STRUK -->
+  <div class="modal-backdrop hidden" id="modal-receipt">
+    <div class="modal modal-sm">
+      <div class="modal-header no-print">
+        <h3>Struk Belanja</h3>
+        <button class="btn-close" data-close="modal-receipt">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="receipt-paper" id="receipt-paper"></div>
+      </div>
+      <div class="modal-footer no-print">
+        <a class="btn btn-outline" id="btn-wa-receipt" target="_blank" rel="noopener">Kirim WA</a>
+        <button class="btn btn-primary" id="btn-print-receipt">Cetak Struk</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL TAMBAH/EDIT PRODUK -->
+  <div class="modal-backdrop hidden" id="modal-product">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-product-title">Tambah Produk</h3>
+        <button class="btn-close" data-close="modal-product">&times;</button>
+      </div>
+      <form id="form-product">
+        <div class="modal-body form-grid">
+          <input type="hidden" id="pf-id" />
+          <div>
+            <label class="field-label">Nama Produk *</label>
+            <input type="text" id="pf-name" required />
+          </div>
+          <div>
+            <label class="field-label">Barcode</label>
+            <input type="text" id="pf-barcode" placeholder="Opsional" />
+          </div>
+          <div>
+            <label class="field-label">Kategori</label>
+            <select id="pf-category"></select>
+          </div>
+          <div>
+            <label class="field-label">Satuan</label>
+            <input type="text" id="pf-unit" value="pcs" placeholder="pcs, kg, bks, btl" />
+          </div>
+          <div>
+            <label class="field-label">Harga Modal / HPP (Rp)</label>
+            <input type="number" id="pf-cost" min="0" value="0" required />
+          </div>
+          <div>
+            <label class="field-label">Harga Jual (Rp) *</label>
+            <input type="number" id="pf-sell" min="0" value="0" required />
+          </div>
+          <div>
+            <label class="field-label">Stok Saat Ini</label>
+            <input type="number" id="pf-stock" step="0.1" min="0" value="0" />
+          </div>
+          <div>
+            <label class="field-label">Stok Minimum (Peringatan)</label>
+            <input type="number" id="pf-min-stock" step="0.1" min="0" value="5" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-product">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Produk</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL PENYESUAIAN STOK -->
+  <div class="modal-backdrop hidden" id="modal-stock">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>Atur Stok</h3>
+        <button class="btn-close" data-close="modal-stock">&times;</button>
+      </div>
+      <form id="form-stock">
+        <div class="modal-body form-stack">
+          <input type="hidden" id="sf-product-id" />
+          <div class="muted" id="sf-product-name"></div>
+          <div>
+            <label class="field-label">Perubahan Jumlah (+ tambah / - kurang)</label>
+            <input type="number" id="sf-delta" step="0.1" required placeholder="Contoh: 10 atau -2" />
+          </div>
+          <div>
+            <label class="field-label">Catatan</label>
+            <input type="text" id="sf-note" placeholder="Kulakan baru / barang rusak" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-stock">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan Stok</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL ITEM MANUAL -->
+  <div class="modal-backdrop hidden" id="modal-manual">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>Tambah Item Manual</h3>
+        <button class="btn-close" data-close="modal-manual">&times;</button>
+      </div>
+      <form id="form-manual">
+        <div class="modal-body form-stack">
+          <div>
+            <label class="field-label">Nama Barang</label>
+            <input type="text" id="mf-name" required placeholder="Contoh: Es Batu / Gorengan" />
+          </div>
+          <div>
+            <label class="field-label">Harga Satuan (Rp)</label>
+            <input type="number" id="mf-price" min="0" required />
+          </div>
+          <div>
+            <label class="field-label">Jumlah</label>
+            <input type="number" id="mf-qty" step="0.1" min="0.1" value="1" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-manual">Batal</button>
+          <button type="submit" class="btn btn-primary">Masukkan Keranjang</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL PELANGGAN BARU -->
+  <div class="modal-backdrop hidden" id="modal-customer">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>Pelanggan Baru</h3>
+        <button class="btn-close" data-close="modal-customer">&times;</button>
+      </div>
+      <form id="form-customer">
+        <div class="modal-body form-stack">
+          <div>
+            <label class="field-label">Nama Pelanggan *</label>
+            <input type="text" id="cf-name" required />
+          </div>
+          <div>
+            <label class="field-label">No. WhatsApp (awali 628...)</label>
+            <input type="text" id="cf-phone" placeholder="6281234567890" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-customer">Batal</button>
+          <button type="submit" class="btn btn-primary">Simpan</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL BAYAR KASBON -->
+  <div class="modal-backdrop hidden" id="modal-pay-debt">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>Bayar / Cicil Kasbon</h3>
+        <button class="btn-close" data-close="modal-pay-debt">&times;</button>
+      </div>
+      <form id="form-pay-debt">
+        <div class="modal-body form-stack">
+          <input type="hidden" id="df-customer-id" />
+          <div id="df-customer-info" class="info-box"></div>
+          <div>
+            <label class="field-label">Nominal Pembayaran (Rp)</label>
+            <input type="number" id="df-amount" min="1" required />
+          </div>
+          <div>
+            <label class="field-label">Catatan</label>
+            <input type="text" id="df-note" placeholder="Cicilan / Lunas" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-pay-debt">Batal</button>
+          <button type="submit" class="btn btn-primary">Catat Pembayaran</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL SHIFT KASIR -->
+  <div class="modal-backdrop hidden" id="modal-shift">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3 id="shift-modal-title">Shift Kasir</h3>
+        <button class="btn-close" data-close="modal-shift">&times;</button>
+      </div>
+      <form id="form-shift">
+        <div class="modal-body form-stack" id="shift-modal-body"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" data-close="modal-shift">Tutup</button>
+          <button type="submit" class="btn btn-primary" id="btn-shift-submit">Konfirmasi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast-container no-print" id="toast-container"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
