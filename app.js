@@ -573,8 +573,22 @@ async function openShiftModal() {
   openModal("modal-shift");
 }
 
+function applyTheme(theme) {
+  const isDark = theme === "dark";
+  document.documentElement.setAttribute("data-theme", isDark ? "dark" : "light");
+  localStorage.setItem("warung_theme", isDark ? "dark" : "light");
+  const btn = document.getElementById("btn-theme-toggle");
+  if (btn) btn.textContent = isDark ? "Light" : "Dark";
+}
+
 /* ---------- EVENT WIRING ---------- */
 document.addEventListener("DOMContentLoaded", () => {
+  applyTheme(localStorage.getItem("warung_theme") || "light");
+  document.getElementById("btn-theme-toggle").addEventListener("click", () => {
+    const current = document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+    applyTheme(current === "dark" ? "light" : "dark");
+  });
+
   loadInitialData().catch((err) => toast(err.message, true));
 
   // Drawer & top navigation

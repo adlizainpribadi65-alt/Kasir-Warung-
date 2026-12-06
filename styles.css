@@ -6,12 +6,32 @@
   --pos-green-hover: #419b45;
   --bg-page: #eef2f6;
   --surface: #ffffff;
+  --surface-alt: #f8fafc;
+  --table-head: #dcdfe4;
   --border: #d8dee6;
   --text: #1e293b;
+  --text-strong: #0f172a;
   --muted: #64748b;
   --danger: #dc2626;
   --warn: #d97706;
   --warn-soft: #fef3c7;
+}
+
+[data-theme="dark"] {
+  --pos-blue: #0f4c81;
+  --pos-blue-dark: #0a365c;
+  --pos-blue-tile: #1a5d99;
+  --pos-green: #389e3c;
+  --pos-green-hover: #2e8532;
+  --bg-page: #0b1120;
+  --surface: #1e293b;
+  --surface-alt: #0f172a;
+  --table-head: #334155;
+  --border: #334155;
+  --text: #e2e8f0;
+  --text-strong: #f8fafc;
+  --muted: #94a3b8;
+  --warn-soft: #451a03;
 }
 
 * {
@@ -142,6 +162,23 @@ body {
   border-bottom-color: #fff;
 }
 
+.theme-toggle-btn {
+  align-self: center;
+  margin-left: 0.5rem;
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  padding: 0.25rem 0.7rem;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.theme-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.28);
+}
+
 /* ---------- DRAWER MENU ---------- */
 .drawer-backdrop {
   position: fixed;
@@ -153,7 +190,7 @@ body {
 
 .nav-drawer {
   width: 260px;
-  background: #fff;
+  background: var(--surface);
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -254,8 +291,8 @@ body {
 
 /* LEFT: WHITE BILL PANEL */
 .bill-panel {
-  background: #fff;
-  border-right: 1px solid #cbd5e1;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -314,8 +351,8 @@ body {
 }
 
 .bill-table-head {
-  background: #dcdfe4;
-  color: #334155;
+  background: var(--table-head);
+  color: var(--text);
   font-size: 0.78rem;
   font-weight: 700;
   padding: 0.42rem 0.75rem;
@@ -350,14 +387,14 @@ body {
   grid-template-columns: 1fr 78px 78px;
   align-items: center;
   padding: 0.55rem 0;
-  border-bottom: 1px solid #eef1f5;
+  border-bottom: 1px solid var(--border);
   gap: 0.25rem;
 }
 
 .bill-item-name {
   font-size: 0.84rem;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--text);
 }
 
 .bill-item-unit {
@@ -376,8 +413,9 @@ body {
   width: 22px;
   height: 22px;
   border-radius: 4px;
-  border: 1px solid #cbd5e1;
-  background: #f8fafc;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  color: var(--text);
   font-weight: 700;
   font-size: 0.8rem;
   cursor: pointer;
@@ -394,7 +432,7 @@ body {
   text-align: right;
   font-size: 0.84rem;
   font-weight: 700;
-  color: #0f172a;
+  color: var(--text-strong);
 }
 
 .bill-summary-strip {
@@ -403,7 +441,7 @@ body {
   align-items: center;
   padding: 0.4rem 0.75rem;
   border-top: 1px solid var(--border);
-  background: #f8fafc;
+  background: var(--surface-alt);
   font-size: 0.8rem;
   color: var(--muted);
 }
@@ -415,6 +453,8 @@ body {
   font-size: 0.82rem;
   border: 1px solid var(--border);
   border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
 }
 
 .bill-actions-row {
@@ -422,7 +462,7 @@ body {
   grid-template-columns: repeat(4, 1fr);
   padding: 0.5rem 0.4rem;
   border-top: 1px solid var(--border);
-  background: #fff;
+  background: var(--surface);
 }
 
 .circle-action {
@@ -539,8 +579,8 @@ body {
 
 .product-card {
   position: relative;
-  background: #fff;
-  border: none;
+  background: var(--surface);
+  border: 1px solid var(--border);
   border-radius: 4px;
   padding: 0.55rem;
   min-height: 126px;
@@ -582,14 +622,14 @@ body {
   display: grid;
   place-items: center;
   border-radius: 4px;
-  background: #f8fafc;
+  background: var(--surface-alt);
   margin-bottom: 0.4rem;
 }
 
 .prod-name {
   font-size: 0.78rem;
   font-weight: 600;
-  color: #334155;
+  color: var(--text);
   line-height: 1.25;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -612,7 +652,7 @@ body {
 .prod-price {
   font-size: 0.85rem;
   font-weight: 800;
-  color: #0f172a;
+  color: var(--text-strong);
 }
 
 .mode-card {
@@ -783,11 +823,49 @@ input, select {
   font-size: 0.86rem;
 }
 
+.table-card,
+.kpi-card,
+.modal,
+.mode-card {
+  background: var(--surface);
+  color: var(--text);
+}
+
 .table-card {
-  background: #fff;
   border: 1px solid var(--border);
   border-radius: 8px;
   overflow-x: auto;
+}
+
+.data-table th {
+  background: var(--surface-alt);
+  color: var(--muted);
+}
+
+input, select, .btn-outline {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+[data-theme="dark"] .kpi-card.highlight {
+  background: #172554;
+}
+
+[data-theme="dark"] .change-box {
+  background: #052e16;
+  border-color: #166534;
+}
+
+[data-theme="dark"] .info-box,
+[data-theme="dark"] .pay-total-box {
+  background: var(--surface-alt);
+}
+
+[data-theme="dark"] .receipt-paper {
+  background: #fff;
+  padding: 0.65rem;
+  border-radius: 4px;
 }
 
 .card-title {
