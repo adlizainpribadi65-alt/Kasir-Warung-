@@ -5,11 +5,13 @@ const state = {
   cart: [],
   selectedCategory: "all",
   paymentMethod: "cash",
+  selectedCustomerId: null,
   activeShift: null,
   heldCarts: JSON.parse(localStorage.getItem("warung_held_carts") || "[]"),
 };
 
 const fmtRp = (num) => "Rp " + Number(num || 0).toLocaleString("id-ID");
+const fmtNum = (num) => Number(num || 0).toLocaleString("id-ID");
 
 const esc = (str) =>
   String(str ?? "")
@@ -65,6 +67,41 @@ function closeModal(id) {
   document.getElementById(id).classList.add("hidden");
 }
 
+function switchTab(tab) {
+  document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
+  document.querySelectorAll(".top-pill").forEach((b) => b.classList.toggle("active", b.dataset.nav === tab));
+  document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
+  document.getElementById("drawer-backdrop").classList.add("hidden");
+  if (tab === "reports") loadReports();
+}
+
+function switchPosMode(mode) {
+  document.querySelectorAll(".mode-tab").forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+  document.getElementById("mode-products-view").classList.toggle("hidden", mode !== "products");
+  document.getElementById("mode-barcode-view").classList.toggle("hidden", mode !== "barcode");
+  document.getElementById("mode-manual-view").classList.toggle("hidden", mode !== "manual");
+  if (mode === "barcode") {
+    setTimeout(() => document.getElementById("barcode-direct-input").focus(), 40);
+  }
+}
+
+function getCategoryVisual(categoryName) {
+  const name = (categoryName || "").toLowerCase();
+  if (name.includes("sembako")) {
+    return `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="1.8"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>`;
+  }
+  if (name.includes("makanan")) {
+    return `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#ea580c" stroke-width="1.8"><path d="M4 12h16a7 7 0 0 1-16 0z"/><path d="M7 9l2-3M12 9V5M17 9l-2-3"/></svg>`;
+  }
+  if (name.includes("minuman")) {
+    return `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="1.8"><path d="M7 6h10l-1.2 13H8.2L7 6z"/><path d="M12 6l2-3"/></svg>`;
+  }
+  if (name.includes("rokok")) {
+    return `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#475569" stroke-width="1.8"><rect x="3" y="10" width="18" height="6" rx="1"/><path d="M16 10v6M18 4c0 2-2 2-2 4"/></svg>`;
+  }
+  return `<svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#0f766e" stroke-width="1.8"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 6V4h8v2"/></svg>`;
+}
+
 async function loadInitialData() {
   const [categories, products, customers, shift] = await Promise.all([
     api("/api/categories"),
@@ -93,16 +130,18 @@ function updateLowStockBadge() {
   badge.classList.toggle("hidden", lowCount === 0);
 }
 
-/* ---------- POS CATALOG & CART ---------- */
+/* ---------- POS CATALOG & BILL ---------- */
 function renderCategories() {
   const wrap = document.getElementById("pos-categories");
-  const pills = [{ id: "all", name: "Semua" }, ...state.categories];
+  const pills = [{ id: "all", name: "Semua kategori" }, ...state.categories];
   wrap.innerHTML = pills
     .map(
       (c) =>
         `<button class="cat-pill ${String(state.selectedCategory) === String(c.id) ? "active" : ""}" data-cat="${c.id}">${esc(c.name)}</button>`
     )
     .join("");
+  const current = pills.find((c) => String(c.id) === String(state.selectedCategory));
+  document.getElementById("active-cat-label").textContent = current ? current.name : "Semua kategori";
 }
 
 function renderPosProducts() {
@@ -120,7 +159,7 @@ function renderPosProducts() {
 
   const grid = document.getElementById("pos-product-grid");
   if (!filtered.length) {
-    grid.innerHTML = `<div class="muted">Tidak ada produk yang cocok.</div>`;
+    grid.innerHTML = `<div style="color:#fff;padding:1rem;">Tidak ada produk yang cocok.</div>`;
     return;
   }
 
@@ -129,13 +168,14 @@ function renderPosProducts() {
       const isLow = p.stock <= p.min_stock;
       return `
         <button class="product-card ${p.stock <= 0 ? "out-of-stock" : ""}" data-add-prod="${p.id}">
+          <span class="prod-corner ${isLow ? "low" : ""}"></span>
           <div>
-            <div class="prod-cat">${esc(p.category_name)}</div>
+            <div class="prod-visual">${getCategoryVisual(p.category_name)}</div>
             <div class="prod-name">${esc(p.name)}</div>
           </div>
           <div class="prod-bottom">
-            <span class="prod-price">${fmtRp(p.sell_price)}</span>
-            <span class="prod-stock ${isLow ? "low" : ""}">${p.stock} ${esc(p.unit)}</span>
+            <span class="prod-stock-mini">${p.stock} ${esc(p.unit)}</span>
+            <span class="prod-price">${fmtNum(p.sell_price)}</span>
           </div>
         </button>
       `;
@@ -185,32 +225,31 @@ function getCartTotals() {
 
 function renderCart() {
   const container = document.getElementById("cart-items");
-  const { subtotal, total } = getCartTotals();
+  const { total } = getCartTotals();
 
   if (!state.cart.length) {
-    container.innerHTML = `<div class="cart-empty">Belum ada barang di keranjang.<br/>Klik produk di sebelah kiri untuk menambahkan.</div>`;
+    container.innerHTML = `<div class="cart-empty">Belum ada barang.<br/>Pilih produk di sebelah kanan.</div>`;
   } else {
     container.innerHTML = state.cart
       .map(
         (item, idx) => `
-      <div class="cart-item">
-        <div class="cart-item-info">
-          <div class="cart-item-name">${esc(item.product_name)}</div>
-          <div class="cart-item-price">${fmtRp(item.sell_price)}</div>
+      <div class="bill-row">
+        <div>
+          <div class="bill-item-name">${esc(item.product_name)}</div>
+          <div class="bill-item-unit">${fmtNum(item.sell_price)}</div>
         </div>
-        <div class="cart-qty-ctrl">
+        <div class="bill-qty-ctrl">
           <button class="qty-btn" data-qty-idx="${idx}" data-delta="-1">-</button>
-          <span class="qty-val">${item.qty}</span>
+          <span class="qty-val">${item.qty}x</span>
           <button class="qty-btn" data-qty-idx="${idx}" data-delta="1">+</button>
         </div>
-        <div class="cart-item-sub">${fmtRp(Math.round(item.qty * item.sell_price))}</div>
+        <div class="bill-item-sub">${fmtNum(Math.round(item.qty * item.sell_price))}</div>
       </div>
     `
       )
       .join("");
   }
 
-  document.getElementById("cart-subtotal").textContent = fmtRp(subtotal);
   document.getElementById("cart-total").textContent = fmtRp(total);
   document.getElementById("btn-checkout").disabled = state.cart.length === 0;
 
@@ -220,9 +259,7 @@ function renderCart() {
 }
 
 function updateHoldBadge() {
-  const btn = document.getElementById("btn-recall-hold");
   document.getElementById("hold-count").textContent = state.heldCarts.length;
-  btn.classList.toggle("hidden", state.heldCarts.length === 0);
 }
 
 /* ---------- CHECKOUT & RECEIPT ---------- */
@@ -262,7 +299,7 @@ function updateChangeDisplay() {
   const change = received - total;
   const el = document.getElementById("pay-change-display");
   el.textContent = change >= 0 ? fmtRp(change) : "Kurang " + fmtRp(Math.abs(change));
-  el.style.color = change >= 0 ? "var(--primary)" : "var(--danger)";
+  el.style.color = change >= 0 ? "var(--pos-green)" : "var(--danger)";
 }
 
 async function confirmPayment() {
@@ -491,11 +528,7 @@ async function loadReports() {
 
 function renderShiftButton() {
   const btn = document.getElementById("btn-shift-status");
-  if (state.activeShift) {
-    btn.textContent = "Shift: Buka (Tutup Kasir)";
-  } else {
-    btn.textContent = "Shift: Tutup (Buka Kasir)";
-  }
+  btn.textContent = state.activeShift ? "Shift: Buka (Tutup Kasir)" : "Shift: Tutup (Buka Kasir)";
 }
 
 async function openShiftModal() {
@@ -544,14 +577,33 @@ async function openShiftModal() {
 document.addEventListener("DOMContentLoaded", () => {
   loadInitialData().catch((err) => toast(err.message, true));
 
-  // Navigation tabs
+  // Drawer & top navigation
+  document.getElementById("btn-menu-drawer").addEventListener("click", () => {
+    document.getElementById("drawer-backdrop").classList.remove("hidden");
+  });
+  document.getElementById("btn-close-drawer").addEventListener("click", () => {
+    document.getElementById("drawer-backdrop").classList.add("hidden");
+  });
+  document.getElementById("drawer-backdrop").addEventListener("click", (e) => {
+    if (e.target.id === "drawer-backdrop") e.target.classList.add("hidden");
+  });
+
   document.getElementById("nav-tabs").addEventListener("click", (e) => {
     const btn = e.target.closest(".nav-btn");
-    if (!btn) return;
-    const tab = btn.dataset.tab;
-    document.querySelectorAll(".nav-btn").forEach((b) => b.classList.toggle("active", b === btn));
-    document.querySelectorAll(".tab-panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tab}`));
-    if (tab === "reports") loadReports();
+    if (btn) switchTab(btn.dataset.tab);
+  });
+
+  document.querySelectorAll("[data-nav]").forEach((btn) => {
+    btn.addEventListener("click", () => switchTab(btn.dataset.nav));
+  });
+
+  // Top-right POS mode tabs (Produk / Barcode / Custom/Manual)
+  document.getElementById("pos-mode-tabs").addEventListener("click", (e) => {
+    const tab = e.target.closest(".mode-tab");
+    if (tab) {
+      switchTab("pos");
+      switchPosMode(tab.dataset.mode);
+    }
   });
 
   // Close modal buttons
@@ -559,13 +611,12 @@ document.addEventListener("DOMContentLoaded", () => {
     btn.addEventListener("click", () => closeModal(btn.dataset.close));
   });
 
-  // POS search & Enter barcode shortcut
+  // Search & Barcode
   const searchInput = document.getElementById("pos-search");
   searchInput.addEventListener("input", renderPosProducts);
   searchInput.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
       const q = searchInput.value.trim().toLowerCase();
-      if (!q) return;
       const exact = state.products.find((p) => p.barcode && p.barcode.toLowerCase() === q);
       if (exact) {
         addToCart(exact);
@@ -573,6 +624,33 @@ document.addEventListener("DOMContentLoaded", () => {
         renderPosProducts();
       }
     }
+  });
+
+  document.getElementById("barcode-direct-input").addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      const code = e.target.value.trim().toLowerCase();
+      const exact = state.products.find((p) => p.barcode && p.barcode.toLowerCase() === code);
+      if (exact) {
+        addToCart(exact);
+        e.target.value = "";
+        toast(`${exact.name} ditambahkan`);
+      } else {
+        toast("Barcode tidak ditemukan", true);
+      }
+    }
+  });
+
+  // Inline manual form
+  document.getElementById("form-manual-inline").addEventListener("submit", (e) => {
+    e.preventDefault();
+    addManualToCart(
+      document.getElementById("mfi-name").value,
+      document.getElementById("mfi-price").value,
+      document.getElementById("mfi-qty").value
+    );
+    e.target.reset();
+    document.getElementById("mfi-qty").value = 1;
+    toast("Item manual masuk ke nota");
   });
 
   // Category filter
@@ -604,11 +682,19 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   document.getElementById("cart-discount").addEventListener("input", renderCart);
+  document.getElementById("btn-focus-discount").addEventListener("click", () => {
+    const inp = document.getElementById("cart-discount");
+    inp.focus();
+    inp.select();
+  });
   document.getElementById("btn-clear-cart").addEventListener("click", () => {
     state.cart = [];
     document.getElementById("cart-discount").value = 0;
     renderCart();
   });
+
+  document.getElementById("btn-select-cust-bill").addEventListener("click", () => switchTab("debts"));
+  document.getElementById("btn-quick-manual").addEventListener("click", () => openModal("modal-manual"));
 
   // Hold & recall cart
   document.getElementById("btn-hold-cart").addEventListener("click", () => {
@@ -635,7 +721,6 @@ document.addEventListener("DOMContentLoaded", () => {
   });
 
   // Manual item modal
-  document.getElementById("btn-manual-item").addEventListener("click", () => openModal("modal-manual"));
   document.getElementById("form-manual").addEventListener("submit", (e) => {
     e.preventDefault();
     addManualToCart(
